@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0          # alle Commits, für die fortlaufende Versionsnummer
 
-      # Nur Zahlen und Punkte: Der CachyOS Package Installer kann sonst nicht erkennen, was neuer ist.
+      # Nur Zahlen und Punkte, damit sich Versionen eindeutig vergleichen lassen.
       - name: Versionsnummer festlegen
         run: |
           base="$(sed -n 's/^__version__ = "\([0-9]*\.[0-9]*\).*"/\1/p' ventoy_update_center/__init__.py)"
@@ -56,7 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s\n\n%s\n' "$(git log -1 --format=%B)" \
-            "Installation: siehe README. Braucht ein 64-Bit-Linux mit glibc 2.38 oder neuer." > notizen.md
+          git log -1 --format=%B > notizen.md
           gh release create "v$VERSION" out/*.AppImage out/*.AppImage.sha256 \
             --target "$GITHUB_SHA" --title "Ventoy Update Center $VERSION" --notes-file notizen.md --latest

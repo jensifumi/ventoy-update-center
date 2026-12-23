@@ -4,26 +4,13 @@ Ein kleines Programm mit deutscher Oberfläche, das den Ventoy-Stick einrichtet 
 
 ## 1. Installation
 
-### Auf CachyOS: mit dem Package Installer (empfohlen)
-
-1. Package Installer öffnen. Fehlt links der Punkt **AppImage**, ihn in den **Einstellungen** bei den Quellen einschalten.
-2. Links **AppImage**, dann oben **Von GitHub …**.
-3. `https://github.com/jensifumi/ventoy-update-center` eintragen und bestätigen.
-4. „Ventoy Update Center“ steht danach in der Liste und im Anwendungsmenü.
-
-Updates: Bei jeder neuen Version bietet der Package Installer ein Update an. **Nach Aktualisierungen suchen** prüft sofort. Entfernen geht dort ebenfalls, Einstellungen, Verlauf und Stick bleiben.
-
-Wer vorher `install.sh` benutzt hat, führt zuerst einmal `uninstall.sh` aus, sonst ist das Programm doppelt im Menü. Einstellungen und Verlauf bleiben dabei erhalten.
-
-## 1a. Andere Rechner
-
 Das AppImage ist eine einzelne Datei, die alles mitbringt (Python und Qt).
 
 1. Unter `https://github.com/jensifumi/ventoy-update-center/releases/latest` die Datei `Ventoy-Update-Center-<Version>-x86_64.AppImage` herunterladen und an einen festen Ort legen, z.B. `~/Programme`.
 2. Rechtsklick → **Eigenschaften → Berechtigungen → „Ist ausführbar“** anhaken.
 3. Doppelklick startet das Programm.
 
-Voraussetzungen auf dem Zielrechner:
+Voraussetzungen:
 
 - 64-Bit-Linux mit glibc 2.38 oder neuer: CachyOS/Arch, Linux Mint 22, Ubuntu 24.04, Fedora 39, Debian 13 oder neuer. Ältere Systeme (z.B. Mint 21, Debian 12) starten es nicht.
 - `udisks2`, `polkit` und `lsblk` (bei Desktop-Systemen fast immer vorhanden).
@@ -34,9 +21,9 @@ Hinweise:
 
 - Einstellungen, Verlauf und Stick-Zuordnung liegen auf jedem Rechner im eigenen Benutzerordner. Auf einem neuen Rechner einmal **Stick → Vorhandenen Ventoy-Stick zuordnen**.
 - Die wöchentliche Prüfung merkt sich, wo das AppImage liegt. Nach dem Verschieben der Datei in den Einstellungen den Haken einmal aus- und wieder einschalten.
-- Einen Eintrag im Anwendungsmenü legt das AppImage nicht selbst an, das macht der Package Installer.
+- Einen Eintrag im Anwendungsmenü legt das AppImage nicht selbst an.
 - Das Aussehen ist der neutrale Qt-Stil, nicht exakt das KDE-Design.
-- Die Datei ist nicht signiert. Neben jedem AppImage liegt die Prüfsumme (`….AppImage.sha256`). Prüfen mit `sha256sum -c`. Der Package Installer vergleicht die Prüfsumme von GitHub selbst.
+- Die Datei ist nicht signiert. Neben jedem AppImage liegt die Prüfsumme (`….AppImage.sha256`). Prüfen mit `sha256sum -c`.
 
 ## 2. Startseite
 
@@ -166,7 +153,6 @@ Der Quellcode liegt auf GitHub im Repository `jensifumi/ventoy-update-center`. J
 | Keine Benachrichtigung | Einstellungen öffnen, Haken bei wöchentlicher Prüfung neu setzen. Status: `systemctl --user status ventoy-update-center.timer` |
 | Eigene Datei: Status „Fehler“ | Datei wurde verschoben oder gelöscht. In der ISO-Auswahl entfernen und neu hinzufügen |
 | Hinweis „catalog.local.json ist nicht lesbar“ | Tippfehler in der Datei (z.B. fehlendes Komma). Die Datei wird so lange ignoriert. Korrigieren, dann „Liste neu laden“ |
-| Kein Update angeboten | Im Package Installer unter **AppImage** auf „Nach Aktualisierungen suchen“ klicken. Bei GitHub im Reiter Actions prüfen, ob der letzte Bau grün ist |
 | Download abgebrochen | Wird beim nächsten Versuch fortgesetzt (Datei `.part` im Zwischenspeicher) |
 
 Dateien des Programms:
