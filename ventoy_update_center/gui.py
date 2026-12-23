@@ -147,7 +147,17 @@ class MainWindow(QMainWindow):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, st=state: self.set_all_checked(st))
             srow.addWidget(b)
+        b = QPushButton("Heruntergeladene anhaken")
+        b.setToolTip("Hakt genau die Einträge an, die fertig im Zwischenspeicher liegen und auf den Stick können.")
+        b.clicked.connect(self.check_downloaded)
+        srow.addWidget(b)
+        self.buttons["dlsel"] = b
         srow.addStretch(1)
+        b = QPushButton("Zwischenspeicher aufräumen …")
+        b.setToolTip(f"Heruntergeladene Dateien auf diesem Rechner löschen:\n{store.DOWNLOAD_DIR}")
+        b.clicked.connect(self.do_clean_cache)
+        srow.addWidget(b)
+        self.buttons["clean"] = b
         lay.addLayout(srow)
 
         self.table = QTableWidget(0, len(COLS))
@@ -265,12 +275,68 @@ class MainWindow(QMainWindow):
         else:
             self._set_bar(b, "aktiv", None, step)
 
-    def set_all_checked(self, on):
+    def downloaded_ids(self):
+        """Fertig im Zwischenspeicher und noch nicht auf dem Stick."""
+        return [p["id"] for p, r, _ in self._candidates([p["id"] for p in self.catalog])
+                if not r.get("local") and (updater.cache_status(r) or ("",))[0] in ("fertig", "geladen")]
+
+    def check_downloaded(self):
+        ids = self.downloaded_ids()
+        if not ids:
+            QMessageBox.information(self, "Hinweis", "Im Zwischenspeicher liegt keine fertige Datei, "
+                                    "die noch auf den Stick muss.")
+            return
+        self.set_all_checked(True, ids)
+        self.log(f"{len(ids)} heruntergeladene Einträge angehakt.")
+
+    def do_clean_cache(self):
+        self.refresh_stick()
+        results = self.state.get("check_results", {})
+        on_stick = {p["id"] for p in self.catalog if self.root and results.get(p["id"])
+                    and core.evaluate(p, results[p["id"]], self.installed.get(p["id"])) == core.AKTUELL}
+        entries = updater.cache_overview(self.catalog, results, on_stick)
+        if not entries:
+            QMessageBox.information(self, "Zwischenspeicher", "Der Zwischenspeicher ist leer.")
+            return
+        junk = [e for e in entries if e["state"] != "gebraucht"]
+        need = [e for e in entries if e["state"] == "gebraucht"]
+
+        def part(title, es):
+            lines = [f"• {e['name']}  ({stick.human(e['size'])})" for e in es[:15]]
+            if len(es) > 15:
+                lines.append(f"• und {len(es) - 15} weitere")
+            return f"{title} ({stick.human(sum(e['size'] for e in es))}):\n" + "\n".join(lines)
+        parts = []
+        if junk:
+            parts.append(part("Überflüssig: veraltet, schon auf dem Stick oder nicht mehr ausgewählt", junk))
+        if need:
+            parts.append(part("Noch gebraucht: müsstest du sonst erneut herunterladen", need))
+        box = QMessageBox(QMessageBox.Question, "Zwischenspeicher aufräumen", "\n\n".join(parts)
+                          + "\n\nDer Stick und deine eigenen ISO-Dateien werden nicht verändert.",
+                          QMessageBox.NoButton, self)
+        b_junk = box.addButton("Überflüssiges löschen", QMessageBox.AcceptRole) if junk else None
+        b_all = box.addButton("Alles löschen", QMessageBox.DestructiveRole) if need else None
+        b_no = box.addButton("Abbrechen", QMessageBox.RejectRole)
+        box.setDefaultButton(b_junk or b_no)
+        box.setEscapeButton(b_no)
+        box.exec()
+        hit = box.clickedButton()
+        if hit is None or hit not in (b_junk, b_all):
+            return
+        names, freed, bad = updater.clean_cache(entries if hit is b_all else junk)
+        self.fill_table()
+        self.log(f"Zwischenspeicher aufgeräumt: {len(names)} Datei(en), {stick.human(freed)} frei geworden.")
+        if bad:
+            QMessageBox.warning(self, "Zwischenspeicher", "Nicht gelöscht:\n" + "\n".join(bad))
+
+    def set_all_checked(self, on, only=None):
+        """only: nur diese Einträge anhaken, alle anderen abwählen."""
         self.table.blockSignals(True)
         for r in range(self.table.rowCount()):
             it = self.table.item(r, 0)
             if it:
-                it.setCheckState(Qt.Checked if on else Qt.Unchecked)
+                yes = on and (only is None or it.data(Qt.UserRole) in only)
+                it.setCheckState(Qt.Checked if yes else Qt.Unchecked)
         self.table.blockSignals(False)
         n = len(self.selected_ids())
         self.buttons["dl"].setText(f"Ausgewählte herunterladen ({n})" if n else "Alle Updates herunterladen")
@@ -439,6 +505,8 @@ class MainWindow(QMainWindow):
         self.lbl["integ"].setText(f"{n_ok} geprüft, {n_unv} ohne offizielle Prüfsumme")
         n_sel = len(self.selected_ids())
         self.buttons["dl"].setText(f"Ausgewählte herunterladen ({n_sel})" if n_sel else "Alle Updates herunterladen")
+        n_dl = len(self.downloaded_ids())
+        self.buttons["dlsel"].setText(f"Heruntergeladene anhaken ({n_dl})" if n_dl else "Heruntergeladene anhaken")
         if not self._widths_set:  # Startbreiten nur einmal setzen, danach gilt deine Einstellung
             self._widths_set = True
             saved = self.cfg.get("column_widths")
@@ -1014,7 +1082,7 @@ class MainWindow(QMainWindow):
         names = {"pruefung": "Prüfung", "download": "Download", "integritaet": "Integritätsprüfung",
                  "uebertragung": "Übertragung auf Stick", "fehler": "Fehler", "menue": "Ventoy-Menü",
                  "ventoy_install": "Ventoy-Installation", "ventoy_update": "Ventoy-Update",
-                 "stickpruefung": "Stick-Überprüfung"}
+                 "stickpruefung": "Stick-Überprüfung", "aufraeumen": "Zwischenspeicher aufgeräumt"}
         for r, e in enumerate(rows):
             details = {k: v for k, v in e.items() if k not in ("zeit", "ereignis", "ergebnis", "ausgabe", "details")}
             for c, val in enumerate([e.get("zeit"), names.get(e.get("ereignis"), e.get("ereignis")),

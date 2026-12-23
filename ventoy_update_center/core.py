@@ -69,6 +69,8 @@ def run_check(installed_map, progress=None):
     store.save_state(state)
     store.log("pruefung", ergebnis="ok", neue_versionen=found,
               fehler=[pid for pid, r in results.items() if r.get("status") == "error"])
+    # Zwischenspeicher: nur eindeutig ältere Versionen automatisch entfernen
+    updater.clean_cache([e for e in updater.cache_overview(catalog, results) if e["state"] == "veraltet"])
     return catalog, results, state
 
 

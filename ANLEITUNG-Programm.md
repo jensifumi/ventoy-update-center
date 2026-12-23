@@ -54,6 +54,11 @@ Die Tabelle zeigt je ISO: Name, Ordner, installierte und verfügbare Version, St
 - **USB-Stick überprüfen**: Identität, Partitionen, Ventoy-Version, Secure Boot, freier Platz, Ordner und eine vollständige Prüfsummenkontrolle aller verwalteten Dateien.
 - **Update-Verlauf anzeigen**: alle Prüfungen, Downloads, Integritätsprüfungen, Übertragungen und Fehler mit Zeitpunkt. Prüfung, Download, Integritätsprüfung und Übertragung sind getrennte Einträge.
 
+- **Heruntergeladene anhaken**: hakt genau die Einträge an, die fertig im Zwischenspeicher liegen und noch auf den Stick müssen. Andere Haken werden entfernt. Danach „Ausgewählte Updates installieren“.
+- **Zwischenspeicher aufräumen**: zeigt, was auf dem Rechner liegt, und löscht nach deiner Wahl nur Überflüssiges (veraltet, schon auf dem Stick, nicht mehr ausgewählt) oder alles. Der Stick und eigene ISO-Dateien bleiben unverändert.
+
+Von selbst räumt das Programm an zwei Stellen auf: Übertragene Dateien verschwinden nach dem Kopieren auf den Stick, veraltete Versionen nach jeder Prüfung auf Updates.
+
 Menü **Datei → ISO manuell hinzufügen**: für Windows 11. Projekt wählen, „Offizielle Download-Seite öffnen“, Datei herunterladen, auswählen, die SHA256-Prüfsumme von der offiziellen Seite einfügen. Stimmt sie nicht, wird nichts übernommen.
 
 Menü **Stick → Vorhandenen Ventoy-Stick zuordnen**: falls der Stick schon mit Ventoy eingerichtet ist.

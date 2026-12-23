@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 from . import stick, store
-from .sources import UA, version_key
+from .sources import UA, is_newer, version_key
 
 CHUNK = 4 * 1024 * 1024
 
@@ -118,6 +118,72 @@ def cache_status(res):
         pct = int(have * 100 / total) if total else None
         return ("teilweise", pct, have)
     return None
+
+
+CACHE_SUFFIXES = (".geprueft", ".groesse", ".part", ".tmp")
+
+
+def cache_overview(catalog, results, on_stick=()):
+    """Ordnet alles im Zwischenspeicher ein. Rückgabe: Liste von {name, files, size, state}.
+    state: 'veraltet'     sicher eine ältere Version als die aktuell angebotene
+           'ueberfluessig' schon auf dem Stick, abgewählt oder nicht zuzuordnen
+           'gebraucht'    aktuelle Version, oder ohne gültiges Prüfergebnis nicht beurteilbar
+    on_stick: IDs, deren aktuelle Version auf dem gerade angeschlossenen Stick liegt."""
+    try:
+        files = [f for f in store.DOWNLOAD_DIR.iterdir() if f.is_file() and not f.is_symlink()]
+    except OSError:
+        return []
+    groups = {}
+    for f in files:
+        base = f.name
+        for suffix in CACHE_SUFFIXES:
+            base = base.removesuffix(suffix)
+        groups.setdefault(base, []).append(f)
+    out = []
+    for base, fs in sorted(groups.items()):
+        states = []
+        for p in catalog:
+            r = results.get(p["id"]) or {}
+            if r.get("local"):
+                continue
+            chk = p.get("check", {})
+            hits = [m for m in (re.match(rx, base) for rx in (p.get("filename_regex"), chk.get("file_regex"),
+                                                             chk.get("asset_regex")) if rx) if m]
+            current = r.get("status") == "ok" and base in (r.get("file"), r.get("target_name"))
+            if current:
+                states.append("ueberfluessig" if p["id"] in on_stick else "gebraucht")
+            elif hits and r.get("status") != "ok":
+                states.append("gebraucht")   # Quelle gerade nicht prüfbar: lieber behalten
+            elif hits:
+                found = [m.groupdict().get("v") for m in hits]
+                old = all(v and is_newer(r["version"], v) for v in found)
+                states.append("veraltet" if old else "ueberfluessig")
+        state = ("gebraucht" if "gebraucht" in states or not results
+                 else "veraltet" if states and set(states) == {"veraltet"} else "ueberfluessig")
+        size = 0
+        for f in fs:
+            try:
+                size += f.stat().st_size
+            except OSError:
+                pass
+        out.append({"name": base, "files": fs, "size": size, "state": state})
+    return out
+
+
+def clean_cache(entries):
+    """Löscht die übergebenen Einträge aus cache_overview. Gibt (Namen, Bytes, Fehler) zurück."""
+    names, freed, bad = [], 0, []
+    for e in entries:
+        try:
+            for f in e["files"]:
+                f.unlink(missing_ok=True)
+            names.append(e["name"])
+            freed += e["size"]
+        except OSError as err:
+            bad.append(f"{e['name']}: {err}")
+    if names:
+        store.log("aufraeumen", dateien=names, bytes=freed)
+    return names, freed, bad
 
 
 def extract(archive_path, kind, member_regex, out_path):
