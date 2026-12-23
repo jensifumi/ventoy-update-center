@@ -121,11 +121,24 @@ Nach „OK“ prüft das Programm neu hinzugekommene Einträge sofort.
 
 Bei einem Sprung über Version 1.1.13 weist das Programm darauf hin, dass auf Secure-Boot-Rechnern einmal der neue Schlüssel registriert werden muss (Anleitung Stick, Abschnitt 3). Das Programm verändert selbst niemals Secure-Boot-Schlüssel oder Firmware-Einstellungen.
 
+## 5a. Auf einen anderen Stick umziehen
+
+Knopf **Auf anderen Stick umziehen** (oben im Status, auch im Menü **Stick**):
+
+1. Alten Stick stecken lassen, neuen dazustecken. Er erscheint nach wenigen Sekunden in der Liste.
+2. **Geschwindigkeit testen**: misst den neuen Stick, ohne etwas zu löschen (mindestens 300 MB müssen frei sein). Die Liste vergleicht ihn mit dem aktuellen. Beide möglichst am selben Anschluss testen.
+3. Zu langsam? **Verwerfen und auswerfen**: Der Stick verschwindet aus der Liste, sein Messwert bleibt zum Vergleich stehen. Dann den nächsten einstecken. **Verworfene zurückholen** macht das rückgängig.
+4. Schnell genug? **Auf diesen Stick umziehen**. Ist der neue Stick noch kein Ventoy-Stick, wird er zuerst eingerichtet und dabei vollständig gelöscht (nur nach Eintippen von `LÖSCHEN`).
+
+Kopiert werden alle Dateien der ISO-Partition samt Ventoy-Menü. Jede Datei wird auf dem neuen Stick geprüft. Danach verwendet das Programm den neuen Stick. Der alte wird nur gelesen und bleibt unverändert. Einen abgebrochenen Umzug einfach neu starten, fertige Dateien werden übersprungen.
+
+Beschädigte Dateien des alten Sticks werden gemeldet und nicht mitgenommen. Sticks ohne eigene Seriennummer oder mit doppelter Seriennummer lehnt das Programm ab, weil sie verwechselt werden könnten.
+
 ## 6. Sicherheit
 
 - Der Stick wird nur über seine Seriennummer erkannt. Ein anderer Stick wird nicht beschrieben.
 - Angezeigt und beschrieben werden nur USB-Datenträger. Platten, auf denen `/`, `/boot`, `/home` usw. liegen, sind ausgeschlossen.
-- Formatieren nur in der Ersteinrichtung, mit Haken, Eingabe von `LÖSCHEN` und einer letzten Rückfrage.
+- Formatieren nur in der Ersteinrichtung und beim Umzug auf einen neuen Stick, mit Eingabe von `LÖSCHEN` und einer letzten Rückfrage.
 - Administratorrechte nur für Ventoy-Installation und Ventoy-Update (über `pkexec`). ISO-Dateien werden mit normalen Benutzerrechten geschrieben (Stick über udisks eingehängt).
 - Downloads ausschließlich von den in `catalog.json` hinterlegten offiziellen Adressen.
 

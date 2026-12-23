@@ -199,6 +199,10 @@ class MainWindow(QMainWindow):
         sp = QHBoxLayout()
         sp.addWidget(self.speed, 1)
         sp.addWidget(self.speed_btn)
+        self.move_btn = QPushButton("Auf anderen Stick umziehen …")
+        self.move_btn.setToolTip("Neue Sticks testen und vergleichen, dann alles auf den schnelleren kopieren.")
+        self.move_btn.clicked.connect(self.do_move)
+        sp.addWidget(self.move_btn)
         g.addLayout(sp, 6, 1, 1, 3)
         lay.addWidget(box)
 
@@ -218,6 +222,7 @@ class MainWindow(QMainWindow):
             self.buttons[key] = b
         lay.addLayout(row)
         self.buttons["speed"] = self.speed_btn
+        self.buttons["move"] = self.move_btn
 
         srow = QHBoxLayout()
         self.pick_btn = QToolButton()
@@ -297,6 +302,7 @@ class MainWindow(QMainWindow):
         s = m.addMenu("&Stick")
         self._act(s, "Ersteinrichtung (Ventoy installieren) …", self.do_setup)
         self._act(s, "Vorhandenen Ventoy-Stick zuordnen …", self.do_assign)
+        self._act(s, "Auf anderen Stick umziehen …", self.do_move)
         self._act(s, "Stick neu einlesen", self.refresh_stick)
         h = m.addMenu("&Hilfe")
         self._act(h, "Bedienungsanleitung öffnen", self.open_manual)
@@ -612,6 +618,23 @@ class MainWindow(QMainWindow):
         def task(w):
             return updater.speed_test(root, w.prog, w.is_cancelled)
         self.run_task(task, self._speed_done)
+
+    def do_move(self):
+        from .move_dialog import MoveDialog
+        if self.thread and self.thread.isRunning():
+            QMessageBox.information(self, "Bitte warten", "Es läuft bereits eine Aufgabe.")
+            return
+        if not self.cfg.get("stick_serial"):
+            QMessageBox.information(self, "Kein Stick zugeordnet", "Ordne zuerst deinen jetzigen Stick zu "
+                                    "(Menü Stick).")
+            return
+        dlg = MoveDialog(self)
+        dlg.exec()
+        if dlg.moved:
+            self.log("Umgezogen: Ab jetzt wird der neue Stick verwendet.")
+        dlg.deleteLater()
+        self.state = store.load_state()
+        self.refresh_stick()
 
     def _speed_done(self, res):
         self.log(f"Geschwindigkeit: Schreiben {res[0]:.0f} MB/s, Lesen {res[1]:.0f} MB/s.")
@@ -1317,7 +1340,8 @@ class MainWindow(QMainWindow):
                  "uebertragung": "Übertragung auf Stick", "fehler": "Fehler", "menue": "Ventoy-Menü",
                  "ventoy_install": "Ventoy-Installation", "ventoy_update": "Ventoy-Update",
                  "stickpruefung": "Stick-Überprüfung", "aufraeumen": "Zwischenspeicher aufgeräumt",
-                 "geschwindigkeit": "Geschwindigkeit gemessen"}
+                 "geschwindigkeit": "Geschwindigkeit gemessen",
+                 "umzug": "Umzug auf neuen Stick", "stick_verworfen": "Stick verworfen"}
         for r, e in enumerate(rows):
             details = {k: v for k, v in e.items() if k not in ("zeit", "ereignis", "ergebnis", "ausgabe", "details")}
             for c, val in enumerate([e.get("zeit"), names.get(e.get("ereignis"), e.get("ereignis")),
@@ -1842,33 +1866,11 @@ class SetupDialog(QDialog):
                                f"Serien-Nr. {d['serial']}) wird jetzt vollständig gelöscht.\n\nFortfahren?",
                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
-        serial = d["serial"]
+        serial, path = d["serial"], d["path"]
         self.go.setEnabled(False)
 
         def task(w):
-            w.prog("Ventoy-Version ermitteln", 0, None)
-            info = sources.check_ventoy_latest()
-            w.message.emit(f"Offizielle Ventoy-Version: {info['version']}")
-            vdir = updater.prepare_ventoy(info, w.prog, w.is_cancelled)
-            w.message.emit("Paket heruntergeladen, Prüfsumme bestätigt.")
-            disk = stick.find_stick(serial)
-            if not disk:
-                raise updater.UpdateError("Stick nicht mehr gefunden.")
-            stick.unmount_all(disk)
-            w.prog("Ventoy wird installiert (Passwortabfrage)", 0, None)
-            updater.run_ventoy2disk(vdir, "install", disk["path"], w.message.emit)
-            for _ in range(15):
-                time.sleep(1)
-                disk = stick.find_stick(serial)
-                if disk and disk["is_ventoy"]:
-                    break
-            if not disk or not disk["is_ventoy"]:
-                raise updater.UpdateError("Ventoy-Partitionen nach der Installation nicht erkannt. "
-                                          "Stick abziehen, wieder einstecken und „Vorhandenen Stick zuordnen“.")
-            root = stick.data_mount(disk)
-            stick.ensure_folders(root)
-            stick.write_manifest(root, {})
-            return disk, stick.ventoy_info(disk)
+            return updater.fresh_ventoy(serial, w.prog, w.message.emit, w.is_cancelled, path)
 
         self.thread = QThread()
         self.worker = Worker(task)

@@ -110,6 +110,15 @@ def unmount_all(disk):
             _run(["udisksctl", "unmount", "--no-user-interaction", "-b", p["path"]])
 
 
+def eject(disk):
+    """Sicher auswerfen: aushängen und abschalten."""
+    now = next((d for d in usb_disks() if d["path"] == disk["path"] and d["serial"] == disk["serial"]), None)
+    if not now:
+        return
+    unmount_all(now)
+    _run(["udisksctl", "power-off", "--no-user-interaction", "-b", now["path"]])
+
+
 def ventoy_info(disk):
     """Ventoy-Version und Secure-Boot-Status aus der VTOYEFI-Partition lesen (nur lesend)."""
     info = {"version": None, "secure_boot": None}

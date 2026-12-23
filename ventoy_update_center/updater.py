@@ -291,9 +291,9 @@ def drop_cache(path):
         pass
 
 
-def save_speed(write, read, source):
-    """Messwerte zum zugeordneten Stick merken (MB/s)."""
-    serial = store.load_config().get("stick_serial")
+def save_speed(write, read, source, serial=None):
+    """Messwerte zu einem Stick merken (MB/s). Ohne Angabe: der zugeordnete."""
+    serial = serial or store.load_config().get("stick_serial")
     if not serial:
         return
     state = store.load_state()
@@ -304,7 +304,7 @@ def save_speed(write, read, source):
               quelle=source)
 
 
-def speed_test(root, progress=None, cancel=None):
+def speed_test(root, progress=None, cancel=None, serial=None):
     """Schreibt eine Testdatei auf den Stick, liest sie zurück und löscht sie. Gibt (Schreiben, Lesen) in MB/s."""
     size = min(SPEED_TEST_SIZE, stick.free_space(root) - 100 * MB)
     if size < SPEED_MIN_SIZE:
@@ -348,7 +348,7 @@ def speed_test(root, progress=None, cancel=None):
             path.unlink(missing_ok=True)
         except OSError:
             pass
-    save_speed(write, read, "Test")
+    save_speed(write, read, "Test", serial)
     return write, read
 
 
@@ -607,6 +607,41 @@ def run_ventoy2disk(ventoy_dir, mode, device, log_cb=None):
     if not ok:
         raise UpdateError("Ventoy2Disk meldet einen Fehler. Details im Update-Verlauf.")
     return text
+
+
+def fresh_ventoy(serial, progress, message, cancel=None, path=None):
+    """Richtet Ventoy neu ein und LÖSCHT dabei den Stick. Nur nach ausdrücklicher Bestätigung aufrufen."""
+    from .sources import check_ventoy_latest
+
+    def target():
+        hits = [d for d in stick.usb_disks() if d["serial"] == serial]
+        if not serial or len(hits) != 1 or (path and hits[0]["path"] != path):
+            raise UpdateError("Der Stick ist nicht mehr eindeutig zu erkennen. Es wurde nichts gelöscht.")
+        return hits[0]
+    target()
+    progress("Ventoy-Version ermitteln", 0, None)
+    info = check_ventoy_latest()
+    message(f"Offizielle Ventoy-Version: {info['version']}")
+    vdir = prepare_ventoy(info, progress, cancel)
+    message("Paket heruntergeladen, Prüfsumme bestätigt.")
+    if cancel and cancel():
+        raise Cancelled()
+    disk = target()
+    stick.unmount_all(disk)
+    progress("Ventoy wird installiert (Passwortabfrage)", 0, None)
+    run_ventoy2disk(vdir, "install", disk["path"], message)
+    for _ in range(15):
+        time.sleep(1)
+        disk = stick.find_stick(serial)
+        if disk and disk["is_ventoy"]:
+            break
+    if not disk or not disk["is_ventoy"]:
+        raise UpdateError("Ventoy-Partitionen nach der Installation nicht erkannt. "
+                          "Stick abziehen, wieder einstecken und erneut versuchen.")
+    root = stick.data_mount(disk)
+    stick.ensure_folders(root)
+    stick.write_manifest(root, {})
+    return disk, stick.ventoy_info(disk)
 
 
 def needs_new_sb_key(old, new):
