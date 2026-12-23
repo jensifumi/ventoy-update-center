@@ -54,6 +54,15 @@ Die Tabelle zeigt je ISO: Name, Ordner, installierte und verfügbare Version, St
 - **USB-Stick überprüfen**: Identität, Partitionen, Ventoy-Version, Secure Boot, freier Platz, Ordner und eine vollständige Prüfsummenkontrolle aller verwalteten Dateien.
 - **Update-Verlauf anzeigen**: alle Prüfungen, Downloads, Integritätsprüfungen, Übertragungen und Fehler mit Zeitpunkt. Prüfung, Download, Integritätsprüfung und Übertragung sind getrennte Einträge.
 
+- **Geschwindigkeit testen** (oben im Status): schreibt bis zu 1 GB Testdaten auf den Stick, liest sie zurück und löscht sie wieder. Eine Ampel bewertet das Ergebnis, der schlechtere Wert zählt:
+
+  | Ampel | Schreiben | Lesen |
+  |---|---|---|
+  | Rot, langsam | unter 20 MB/s | unter 60 MB/s |
+  | Gelb, mittel | ab 20 MB/s | ab 60 MB/s |
+  | Grün, schnell | ab 60 MB/s | ab 150 MB/s |
+
+  Auch jede Übertragung ab 200 MB wird gemessen und aktualisiert die Ampel. Steckt der Stick an einem USB-2.0-Anschluss, steht das dabei, denn dann bremst der Anschluss.
 - **Heruntergeladene anhaken**: hakt genau die Einträge an, die fertig im Zwischenspeicher liegen und noch auf den Stick müssen. Andere Haken werden entfernt. Danach „Ausgewählte Updates installieren“.
 - **Zwischenspeicher aufräumen**: zeigt, was auf dem Rechner liegt, und löscht nach deiner Wahl nur Überflüssiges (veraltet, schon auf dem Stick, nicht mehr ausgewählt) oder alles. Der Stick und eigene ISO-Dateien bleiben unverändert.
 

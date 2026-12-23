@@ -265,6 +265,93 @@ def prepare(project, res, progress=None, cancel=None, allow_unverified=False):
     return final, final_hash, verified
 
 
+# ---------------- Geschwindigkeit ----------------
+MB = 1000 ** 2
+SYNC_STEP = 32 * 1024 * 1024       # so oft wird wirklich auf den Stick geschrieben, sonst misst man den Arbeitsspeicher
+SPEED_MIN_SIZE = 200 * MB          # kleinere Übertragungen sagen nichts aus
+SPEED_TEST_SIZE = 1000 * MB
+SPEED_TEST_SECONDS = 40
+# Grenzen in MB/s: (ab hier gelb, ab hier grün)
+SPEED_LIMITS = {"write": (20, 60), "read": (60, 150)}
+
+
+def rate_speed(kind, mbs):
+    """0 = langsam (rot), 1 = mittel (gelb), 2 = schnell (grün)."""
+    yellow, green = SPEED_LIMITS[kind]
+    return 2 if mbs >= green else 1 if mbs >= yellow else 0
+
+
+def drop_cache(path):
+    """Datei aus dem Arbeitsspeicher werfen, damit das nächste Lesen wirklich vom Stick kommt."""
+    try:
+        with open(path, "rb") as f:
+            os.fsync(f.fileno())
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    except (OSError, AttributeError):
+        pass
+
+
+def save_speed(write, read, source):
+    """Messwerte zum zugeordneten Stick merken (MB/s)."""
+    serial = store.load_config().get("stick_serial")
+    if not serial:
+        return
+    state = store.load_state()
+    state.setdefault("speed", {})[serial] = {"write": round(write, 1), "read": round(read, 1), "source": source,
+                                             "time": time.strftime("%Y-%m-%d %H:%M")}
+    store.save_state(state)
+    store.log("geschwindigkeit", ergebnis="ok", schreiben_mb_s=round(write, 1), lesen_mb_s=round(read, 1),
+              quelle=source)
+
+
+def speed_test(root, progress=None, cancel=None):
+    """Schreibt eine Testdatei auf den Stick, liest sie zurück und löscht sie. Gibt (Schreiben, Lesen) in MB/s."""
+    size = min(SPEED_TEST_SIZE, stick.free_space(root) - 100 * MB)
+    if size < SPEED_MIN_SIZE:
+        raise UpdateError("Zu wenig freier Platz für den Geschwindigkeitstest (mindestens 300 MB nötig).")
+    path = Path(root) / ".geschwindigkeitstest.tmp"
+    block = os.urandom(CHUNK)
+    try:
+        done = unsynced = 0
+        t0 = time.monotonic()
+        with open(path, "wb") as f:
+            while done < size and time.monotonic() - t0 < SPEED_TEST_SECONDS:
+                if cancel and cancel():
+                    raise Cancelled()
+                f.write(block)
+                done += CHUNK
+                unsynced += CHUNK
+                if unsynced >= SYNC_STEP:
+                    f.flush()
+                    os.fdatasync(f.fileno())
+                    unsynced = 0
+                    if progress:
+                        progress("Schreiben", min(done, size), size)
+            f.flush()
+            os.fsync(f.fileno())
+        write = done / MB / max(time.monotonic() - t0, 0.001)
+        drop_cache(path)
+        total, done = done, 0
+        t0 = time.monotonic()
+        with open(path, "rb", buffering=0) as f:
+            while b := f.read(CHUNK):
+                if cancel and cancel():
+                    raise Cancelled()
+                done += len(b)
+                if progress:
+                    progress("Lesen", done, total)
+        read = done / MB / max(time.monotonic() - t0, 0.001)
+    except OSError as e:
+        raise UpdateError(f"Der Stick meldet einen Fehler beim Geschwindigkeitstest: {e}") from e
+    finally:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+    save_speed(write, read, "Test")
+    return write, read
+
+
 def install_to_stick(root, project, version, local_file, file_hash, verified,
                      keep_old=False, progress=None, cancel=None, source_url=None):
     """Kopiert eine geprüfte Datei auf den Stick. Alte Version bleibt bis zum Erfolg erhalten."""
@@ -285,25 +372,44 @@ def install_to_stick(root, project, version, local_file, file_hash, verified,
     part = target.with_name(target.name + ".part")
     try:
         with open(local_file, "rb") as src, open(part, "wb") as dst:
-            done = 0
+            done = unsynced = 0
+            wtime = 0.0   # nur die Zeit auf dem Stick, nicht das Lesen von der Festplatte
+            label = "Übertragung"
             while True:
                 if cancel and cancel():
                     raise Cancelled()
                 b = src.read(CHUNK)
                 if not b:
                     break
+                t0 = time.monotonic()
                 dst.write(b)
                 done += len(b)
+                unsynced += len(b)
+                if unsynced >= SYNC_STEP:
+                    dst.flush()
+                    os.fdatasync(dst.fileno())
+                    unsynced = 0
+                wtime += time.monotonic() - t0
+                if not unsynced:
+                    label = f"Übertragung {done / MB / max(wtime, 0.001):.0f} MB/s,"
                 if progress:
-                    progress("Übertragung", done, size)
+                    progress(label, done, size)
+            t0 = time.monotonic()
             dst.flush()
             os.fsync(dst.fileno())
+            wtime += time.monotonic() - t0
+        drop_cache(part)   # Kontrolle soll den Stick lesen, nicht den Arbeitsspeicher
+        t0 = time.monotonic()
         got = sha256_file(part, lambda d, t: progress and progress("Kontrolle auf Stick", d, t), cancel)
+        rtime = time.monotonic() - t0
         if got != file_hash:
             raise UpdateError("Kontrolle auf dem Stick fehlgeschlagen (Datei fehlerhaft geschrieben).")
     except BaseException:
         part.unlink(missing_ok=True)
         raise
+
+    if size >= SPEED_MIN_SIZE:
+        save_speed(size / MB / max(wtime, 0.001), size / MB / max(rtime, 0.001), "Übertragung")
 
     backup = None
     if target.exists():  # gleicher Dateiname: alte Datei kurz beiseitelegen

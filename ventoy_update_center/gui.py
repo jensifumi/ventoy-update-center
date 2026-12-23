@@ -110,6 +110,19 @@ class MainWindow(QMainWindow):
         self.space.setRange(0, 1000)
         self.space.setMinimumHeight(24)
         g.addWidget(self.space, 5, 1, 1, 3)
+        g.addWidget(QLabel("<b>Geschwindigkeit:</b>"), 6, 0)
+        self.speed = QLabel()
+        self.speed.setToolTip("Rot: langsam, Gelb: mittel, Grün: schnell. Der schlechtere Wert zählt.\n"
+                              + "\n".join(f"{n}: Gelb ab {updater.SPEED_LIMITS[k][0]} MB/s, "
+                                          f"Grün ab {updater.SPEED_LIMITS[k][1]} MB/s"
+                                          for n, k in (("Schreiben", "write"), ("Lesen", "read"))))
+        self.speed_btn = QPushButton("Geschwindigkeit testen")
+        self.speed_btn.setToolTip("Schreibt bis zu 1 GB Testdaten auf den Stick, liest sie zurück und löscht sie wieder.")
+        self.speed_btn.clicked.connect(self.do_speed_test)
+        sp = QHBoxLayout()
+        sp.addWidget(self.speed, 1)
+        sp.addWidget(self.speed_btn)
+        g.addLayout(sp, 6, 1, 1, 3)
         lay.addWidget(box)
 
         row = QHBoxLayout()
@@ -127,6 +140,7 @@ class MainWindow(QMainWindow):
             row.addWidget(b)
             self.buttons[key] = b
         lay.addLayout(row)
+        self.buttons["speed"] = self.speed_btn
 
         srow = QHBoxLayout()
         self.pick_btn = QToolButton()
@@ -435,6 +449,44 @@ class MainWindow(QMainWindow):
         self.space.setStyleSheet("QProgressBar{text-align:center;border:1px solid #888;border-radius:3px}"
                                  f"QProgressBar::chunk{{background:{color if now else '#888'}}}")
 
+    def _show_speed(self):
+        """Ampel mit den letzten Messwerten des zugeordneten Sticks."""
+        s = (self.state.get("speed") or {}).get(self.cfg.get("stick_serial"))
+        port = stick.port_speed(self.disk) if self.disk else None
+        usb = "" if not port else ("Anschluss: USB 3" if port >= 5000 else
+                                   "<span style='color:#ef6c00'>Anschluss: nur USB 2.0, bremst schnelle Sticks</span>")
+        level = None
+        if s:
+            level = min(updater.rate_speed("write", s["write"]), updater.rate_speed("read", s["read"]))
+        dots = "".join(f"<span style='font-size:20pt;color:{c if level == i else '#c4c4c4'}'>●</span>"
+                       for i, c in enumerate(("#d32f2f", "#f9a825", "#2e7d32")))
+        if s:
+            mins = 5000 / max(s["write"], 0.1) / 60
+            dur = "unter 1 Minute" if mins < 1 else f"etwa {mins:.0f} Min."
+            text = (f"<b>{('Langsam', 'Mittel', 'Schnell')[level]}</b>: Schreiben {s['write']:.0f} MB/s, "
+                    f"Lesen {s['read']:.0f} MB/s. 5 GB schreiben: {dur} ({s['source']}, {s['time']})")
+        else:
+            text = "Noch nicht gemessen"
+        self.speed.setText("<table cellspacing='0'><tr><td>" + dots + "</td><td style='vertical-align:middle;"
+                           f"padding-left:10px'>{text}{'<br>' + usb if usb else ''}</td></tr></table>")
+
+    def do_speed_test(self):
+        self.refresh_stick()
+        if not self.root:
+            QMessageBox.warning(self, "Stick fehlt", "Der zugeordnete Ventoy-Stick ist nicht angeschlossen "
+                                "oder lässt sich nicht einhängen.")
+            return
+        root = self.root
+        self.log("Messe Geschwindigkeit des Sticks (höchstens ein bis zwei Minuten) …")
+
+        def task(w):
+            return updater.speed_test(root, w.prog, w.is_cancelled)
+        self.run_task(task, self._speed_done)
+
+    def _speed_done(self, res):
+        self.log(f"Geschwindigkeit: Schreiben {res[0]:.0f} MB/s, Lesen {res[1]:.0f} MB/s.")
+        self.refresh_stick()
+
     def update_view(self):
         d = self.disk
         if not self.cfg.get("stick_serial"):
@@ -454,6 +506,7 @@ class MainWindow(QMainWindow):
         self.lbl["sb"].setText("-" if sb is None else ("aktiviert" if sb else
                                "<span style='color:#c62828'>NICHT aktiviert</span>"))
         self._show_space()
+        self._show_speed()
         self.lbl["check"].setText(self.state.get("last_check") or "noch nie")
         self.lbl["last"].setText(self.state.get("last_successful_update") or "noch nie")
         self.lbl["isos"].setText(str(len(stick.list_images(self.root))) if self.root
@@ -1082,7 +1135,8 @@ class MainWindow(QMainWindow):
         names = {"pruefung": "Prüfung", "download": "Download", "integritaet": "Integritätsprüfung",
                  "uebertragung": "Übertragung auf Stick", "fehler": "Fehler", "menue": "Ventoy-Menü",
                  "ventoy_install": "Ventoy-Installation", "ventoy_update": "Ventoy-Update",
-                 "stickpruefung": "Stick-Überprüfung", "aufraeumen": "Zwischenspeicher aufgeräumt"}
+                 "stickpruefung": "Stick-Überprüfung", "aufraeumen": "Zwischenspeicher aufgeräumt",
+                 "geschwindigkeit": "Geschwindigkeit gemessen"}
         for r, e in enumerate(rows):
             details = {k: v for k, v in e.items() if k not in ("zeit", "ereignis", "ergebnis", "ausgabe", "details")}
             for c, val in enumerate([e.get("zeit"), names.get(e.get("ereignis"), e.get("ereignis")),

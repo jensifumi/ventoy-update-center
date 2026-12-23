@@ -148,6 +148,18 @@ def usage(path):
     return u.total, u.free
 
 
+def port_speed(disk):
+    """Ausgehandelte USB-Geschwindigkeit in Mbit/s (480 = USB 2.0, 5000 und mehr = USB 3), sonst None."""
+    try:
+        p = Path("/sys/class/block", Path(disk["path"]).name).resolve()
+        for d in p.parents:
+            if (d / "speed").is_file() and (d / "idVendor").is_file():
+                return float((d / "speed").read_text().strip())
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
 def ensure_folders(root):
     for f in FOLDERS:
         (Path(root) / "ISO" / f).mkdir(parents=True, exist_ok=True)
