@@ -15,13 +15,14 @@ cp "$HERE/PKGBUILD" "$HERE/ventoy-update-center.sh" "$HERE/ventoy-update-center.
 cp "$SRC/packaging/ventoy-update-center.png" "$SRC/LICENSE" "$SRC/LIZENZEN-DRITTER.md" "$W/"
 cp "$APPIMAGE" "$W/Ventoy-Update-Center.AppImage"
 sed -i "s/^pkgver=.*/pkgver=$VER/; s|^url=.*|url=\"$URL\"|" "$W/PKGBUILD"
-mkdir -p "$W/pkg"
-( cd "$W" && PKGDEST="$W/pkg" PKGEXT=".pkg.tar.zst" makepkg --nodeps --sign --key "$FPR" --noconfirm >"$W/makepkg.log" 2>&1 ) \
+# Nicht "pkg" nennen: diesen Ordner benutzt und sperrt makepkg selbst
+mkdir -p "$W/fertig"
+( cd "$W" && PKGDEST="$W/fertig" PKGEXT=".pkg.tar.zst" makepkg --nodeps --sign --key "$FPR" --noconfirm >"$W/makepkg.log" 2>&1 ) \
   || { cat "$W/makepkg.log"; exit 1; }
 
 # 2. Paketquelle (nur die neueste Version) mit signierter Datenbank
 mkdir -p "$OUT/x86_64"
-cp "$W"/pkg/*.pkg.tar.zst "$W"/pkg/*.pkg.tar.zst.sig "$OUT/x86_64/"
+cp "$W"/fertig/*.pkg.tar.zst "$W"/fertig/*.pkg.tar.zst.sig "$OUT/x86_64/"
 ( cd "$OUT/x86_64" && repo-add --sign --key "$FPR" "$REPO.db.tar.gz" ./*.pkg.tar.zst >/dev/null )
 # Webseiten speichern keine symbolischen Links: durch echte Dateien ersetzen
 for f in "$OUT"/x86_64/*; do
