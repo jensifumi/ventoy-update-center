@@ -29,7 +29,7 @@ cd "$APP" && exec python3 -m ventoy_update_center "\$@"
 SH
 chmod +x "$BIN/ventoy-update-center"
 
-sed "s|@BIN@|$BIN|g" "$HERE/packaging/ventoy-update-center.desktop" > "$HOME/.local/share/applications/ventoy-update-center.desktop"
+sed "s|@BIN@|$BIN|g; s|@SYMBOL@|$APP/ventoy_update_center/symbol.png|" "$HERE/packaging/ventoy-update-center.desktop" > "$HOME/.local/share/applications/ventoy-update-center.desktop"
 cp "$HOME/.local/share/applications/ventoy-update-center.desktop" "$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")/" 2>/dev/null || true
 chmod +x "$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")/ventoy-update-center.desktop" 2>/dev/null || true
 sed "s|@BIN@|$BIN|g" "$HERE/packaging/ventoy-update-center.service" > "$HOME/.config/systemd/user/ventoy-update-center.service"

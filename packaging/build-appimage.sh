@@ -17,6 +17,7 @@ printf 'import sys\nfrom ventoy_update_center.__main__ import main\nsys.exit(mai
 "$PYI" -y --noconfirm --clean --onedir --windowed --name ventoy-update-center \
   --workpath "$WORK/pyi" --distpath "$WORK/dist" --specpath "$WORK" --paths "$SRC" \
   --add-data "$SRC/ventoy_update_center/catalog.json:ventoy_update_center" \
+  --add-data "$SRC/ventoy_update_center/symbol.png:ventoy_update_center" \
   --add-data "$SRC/ANLEITUNG-Programm.md:." --add-data "$SRC/ANLEITUNG-Stick.md:." \
   --hidden-import ventoy_update_center.gui --hidden-import ventoy_update_center.core --hidden-import ssl \
   --exclude-module tkinter "$WORK/entry.py" >"$WORK/pyinstaller.log" 2>&1 || { cat "$WORK/pyinstaller.log"; exit 1; }

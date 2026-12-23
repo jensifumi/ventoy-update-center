@@ -65,7 +65,6 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Ventoy Update Center {__version__}")
-        self.setWindowIcon(QIcon.fromTheme("drive-removable-media-usb"))
         self.resize(1250, 760)
         self.cfg = store.load_config()
         self.state = store.load_state()
@@ -1560,6 +1559,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Ventoy Update Center")
     app.setDesktopFileName("ventoy-update-center")
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("symbol.png"))))
     w = MainWindow()
     w.show()
     return app.exec()

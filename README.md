@@ -1,3 +1,5 @@
+<img src="packaging/ventoy-update-center.png" width="128" alt="Symbol des Ventoy Update Centers">
+
 # Ventoy Update Center
 
 Programm mit deutscher Oberfläche, das einen Ventoy-Multiboot-Stick einrichtet und Ventoy sowie die ISO-Dateien aktuell hält. Anleitung: [ANLEITUNG-Programm.md](ANLEITUNG-Programm.md), Stick: [ANLEITUNG-Stick.md](ANLEITUNG-Stick.md).
