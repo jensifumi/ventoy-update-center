@@ -29,7 +29,7 @@ Hinweise:
 
 Oben steht der Status: Stick (angeschlossen ja/nein, Modell, Seriennummer), Ventoy-Version auf dem Stick und aktuelle offizielle Version, Secure Boot, Zahl der ISO-Dateien, verfügbare Updates, freier Platz, letzte Prüfung, letzter erfolgreicher Update-Lauf, Ergebnis der Integritätsprüfungen. Der Balken **Belegung des Sticks** zeigt, wie voll er ist (ab 85 % orange, ab 95 % rot). Ein später eingesteckter Stick wird nach wenigen Sekunden von selbst erkannt. Ohne Stick steht dort der letzte bekannte Stand.
 
-Die Tabelle zeigt je ISO: Name, Ordner, installierte und verfügbare Version, Status, offizielle Quelle (Doppelklick öffnet sie), Prüfsummenstatus und Secure-Boot-Hinweis.
+Die Tabelle zeigt je ISO: Favicon von der offiziellen Webseite (gibt es keins, ein farbiges Feld mit Kürzel), Name, Ordner, installierte und verfügbare Version, Größe, Status, Fortschritt (beim Laden und Kopieren mit Prozent, Übertragungsrate, Restmenge in MB und Restzeit), offizielle Quelle (Doppelklick öffnet sie), Prüfsummenstatus und Secure-Boot-Hinweis.
 
 | Status | Bedeutung |
 |---|---|
@@ -63,6 +63,7 @@ Die Tabelle zeigt je ISO: Name, Ordner, installierte und verfügbare Version, St
   | Grün, schnell | ab 60 MB/s | ab 150 MB/s |
 
   Auch jede Übertragung ab 200 MB wird gemessen und aktualisiert die Ampel. Steckt der Stick an einem USB-2.0-Anschluss, steht das dabei, denn dann bremst der Anschluss.
+- **Zeitschätzung**: Vor dem Übertragen steht im Bestätigungsfenster, wie lange Kopieren und Kontrolle voraussichtlich dauern. Grundlage ist die letzte Messung des Sticks, deshalb einmal „Geschwindigkeit testen“ ausführen. Während der Übertragung zeigt jede Zeile ihre Restzeit, unten steht die Restzeit für alles zusammen. Die Schätzung passt sich laufend an.
 - **Heruntergeladene anhaken**: hakt genau die Einträge an, die fertig im Zwischenspeicher liegen und noch auf den Stick müssen. Andere Haken werden entfernt. Danach „Ausgewählte Updates installieren“.
 - **Zwischenspeicher aufräumen**: zeigt, was auf dem Rechner liegt, und löscht nach deiner Wahl nur Überflüssiges (veraltet, schon auf dem Stick, nicht mehr ausgewählt) oder alles. Der Stick und eigene ISO-Dateien bleiben unverändert.
 

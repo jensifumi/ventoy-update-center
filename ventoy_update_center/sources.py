@@ -492,10 +492,10 @@ def _images_in(text, base):
     return found
 
 
-def _head(url):
+def _head(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": UA}, method="HEAD")
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.headers
     except Exception as e:  # noqa: BLE001
         raise CheckError(f"Datei nicht erreichbar: {url} ({e})") from e
@@ -637,12 +637,27 @@ CHECKERS = {
 }
 
 
+def _remote_size(url):
+    """Dateigröße beim Server erfragen. Nur für die Anzeige: ohne Antwort bleibt sie leer."""
+    try:
+        h = _head(url, timeout=12)
+        n = h.get("Content-Length") or ""
+        if n.isdigit() and int(n) > 0 and not (h.get("Content-Type") or "").lower().startswith("text/html"):
+            return int(n)
+    except CheckError:
+        pass
+    return None
+
+
 def check_project(p):
     t = p["check"]["type"]
     if t == "manual":
         return {"status": "manual", "note": p["check"].get("reason")}
     try:
-        return CHECKERS[t](p)
+        res = CHECKERS[t](p)
+        if res.get("status") == "ok" and not res.get("size") and str(res.get("url", "")).startswith("http"):
+            res["size"] = _remote_size(res["url"])
+        return res
     except CheckError as e:
         return {"status": "error", "note": str(e)}
     except Exception as e:  # noqa: BLE001

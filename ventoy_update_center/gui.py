@@ -2,6 +2,7 @@
 import html
 import time
 import traceback
+from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal
@@ -13,16 +14,86 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from . import __version__, core, sources, stick, store, updater
+from . import __version__, core, icons, sources, stick, store, updater
 
-COLS = ["", "Name", "Ordner", "Installiert", "Verfügbar", "Status", "Fortschritt", "Offizielle Quelle",
+COLS = ["", "Name", "Ordner", "Installiert", "Verfügbar", "Größe", "Status", "Fortschritt", "Offizielle Quelle",
         "Prüfsumme", "Secure Boot"]
 STATUS_COLORS = {
     core.AKTUELL: "#2e7d32", core.UPDATE: "#1565c0", core.OHNE_SUMME: "#ef6c00",
     core.FEHLT: "#6a1b9a", core.MANUELL: "#ef6c00", core.FEHLER: "#c62828", core.GEAENDERT: "#1565c0",
 }
 GB = 1000 ** 3
-BAR_COLORS = {"stick": "#2e7d32", "cache": "#1565c0", "teil": "#ef6c00", "aktiv": "#6a1b9a"}
+# hell, damit der Text darauf lesbar bleibt
+BAR_COLORS = {"stick": "#81c784", "cache": "#90caf9", "teil": "#ffb74d", "aktiv": "#ce93d8"}
+
+
+def size_text(n):
+    """Dateigröße in den Einheiten der Hersteller: 6,2 GB oder 650 MB."""
+    if not n:
+        return "-"
+    return f"{n / GB:.1f} GB".replace(".", ",") if n >= GB else f"{max(n / 1e6, 1):.0f} MB"
+
+
+def mb_text(n):
+    return f"{n / 1e6:,.0f} MB".replace(",", ".")
+
+
+def duration_text(sec):
+    if sec < 60:
+        return "unter 1 Min."
+    mins = round(sec / 60)
+    if mins < 60:
+        return f"etwa {mins} Min."
+    return f"etwa {mins // 60} Std. {mins % 60} Min."
+
+
+STEP_WRITE, STEP_READ, STEP_LOAD = "Übertragung", "Kontrolle auf Stick", "Download"
+
+
+def queue_seconds(queue, rates):
+    """Geschätzte Dauer für [(id, Bytes, schon geladen?, auf den Stick?)]. rates: Schritt -> Bytes/s.
+    None, wenn eine Größe oder eine nötige Geschwindigkeit nicht bekannt ist."""
+    write, read, load = (rates.get(s) for s in (STEP_WRITE, STEP_READ, STEP_LOAD))
+    sec = 0.0
+    for _pid, size, cached, to_stick in queue:
+        if not size or (to_stick and not write) or (not cached and not load):
+            return None
+        if not cached:
+            sec += size / load
+        if to_stick:
+            sec += size / write + size / (read or write)
+    return sec
+
+
+class RateMeter:
+    """Übertragungsrate über die letzten Sekunden. Beginnt bei jedem neuen Schritt von vorn."""
+    WINDOW = 8.0
+
+    def __init__(self):
+        self.key, self.samples = None, deque()
+
+    def update(self, key, done, now=None):
+        now = time.monotonic() if now is None else now
+        if key != self.key or (self.samples and done < self.samples[-1][1]):
+            self.key = key
+            self.samples.clear()
+        self.samples.append((now, done))
+        while len(self.samples) > 2 and now - self.samples[1][0] >= self.WINDOW:
+            self.samples.popleft()
+        t0, d0 = self.samples[0]
+        return (done - d0) / (now - t0) if now - t0 >= 0.5 else None
+
+
+def progress_text(done, total, rate):
+    parts = [f"{int(done * 100 / total)} %"] if total else [mb_text(done)]
+    if rate is not None:
+        mbs = rate / 1e6
+        parts.append((f"{mbs:.1f}".replace(".", ",") if mbs < 10 else f"{mbs:.0f}") + " MB/s")
+    if total:
+        parts.append(f"noch {mb_text(max(total - done, 0))}")
+        if rate:
+            parts.append(duration_text((total - done) / rate))
+    return ", ".join(parts)
 
 
 class Worker(QObject):
@@ -75,6 +146,12 @@ class MainWindow(QMainWindow):
         self.installed = self.state.get("stick_snapshot", {})
         self.thread = None
         self.worker = None
+        self.meter = RateMeter()
+        self._rate = None
+        self._rates = {}    # Schritt -> zuletzt gemessene Bytes/s
+        self._queue = []    # was in der laufenden Aufgabe insgesamt ansteht
+        self.icons = icons.IconStore(self)
+        self.icons.ready.connect(self._icon_ready)
         self._build()
         self.refresh_stick()
         self.watch = QTimer(self)   # Stick später eingesteckt oder abgezogen: Anzeige von selbst anpassen
@@ -176,6 +253,7 @@ class MainWindow(QMainWindow):
 
         self.table = QTableWidget(0, len(COLS))
         self.table.setHorizontalHeaderLabels(COLS)
+        self.table.setIconSize(QSize(22, 22))
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
@@ -252,16 +330,25 @@ class MainWindow(QMainWindow):
         for b in self.buttons.values():
             b.setEnabled(False)
         self.cancel_btn.setEnabled(True)
+        self.meter = RateMeter()
+        self._queue = []
+        self._rates = self._known_rates()
         self.thread.start()
 
     def _on_progress(self, step, done, total):
+        self._rate = None
         if total:
             self.pbar.setRange(0, 1000)
             self.pbar.setValue(int(done * 1000 / total))
-            self.plabel.setText(f"{step}: {stick.human(done)} von {stick.human(total)}")
-        elif done is not None and done != 0 and not isinstance(done, str):
+            if total < 1000:   # Anzahl (z.B. geprüfte Quellen), keine Bytes
+                self.plabel.setText(f"{step}: {done} von {total}")
+            else:
+                self._rate = self.meter.update(step, done)
+                self.plabel.setText(f"{step}: {progress_text(done, total, self._rate)}")
+        elif isinstance(done, int) and done >= 1000:
+            self._rate = self.meter.update(step, done)
             self.pbar.setRange(0, 0)
-            self.plabel.setText(f"{step}: {stick.human(done)}")
+            self.plabel.setText(f"{step}: {progress_text(done, None, self._rate)}")
         else:
             self.pbar.setRange(0, 0)
             self.plabel.setText(step)
@@ -277,17 +364,60 @@ class MainWindow(QMainWindow):
             b.setRange(0, 100)
             b.setValue(int(pct))
         b.setFormat(text)
-        b.setStyleSheet("QProgressBar{text-align:center}"
+        b.setStyleSheet("QProgressBar{text-align:center;color:#111;background:#f4f4f4;border:1px solid #aaa}"
                         f"QProgressBar::chunk{{background:{BAR_COLORS.get(kind, '#888')}}}")
 
+    def _known_rates(self):
+        """Startwerte für die Zeitschätzung: letzte Messung des Sticks und letzter Download."""
+        rates = {k: v for k, v in self._rates.items() if k == STEP_LOAD}
+        s = (self.state.get("speed") or {}).get(self.cfg.get("stick_serial"))
+        if s:
+            rates.update({STEP_WRITE: s["write"] * 1e6, STEP_READ: s["read"] * 1e6})
+        return rates
+
+    def _make_queue(self, items, to_stick):
+        out = []
+        for p, r in items:
+            cs = updater.cache_status(r)
+            cached = bool(r.get("local") or (cs and cs[0] in ("fertig", "geladen")))
+            size = r.get("size") or (cs[2] if cached and cs else None)
+            if r.get("local") and not size:
+                try:
+                    size = Path(r["url"]).stat().st_size
+                except OSError:
+                    pass
+            out.append((p["id"], size, cached, to_stick))
+        return out
+
+    def _show_total_time(self, pid, step, done, total):
+        """Hängt unten die geschätzte Restzeit für alle noch offenen Dateien an."""
+        if self._rate:
+            self._rates[step] = self._rate
+        pos = next((i for i, q in enumerate(self._queue) if q[0] == pid), None)
+        if pos is None or len(self._queue) < 2 and step != STEP_WRITE or not total or not self._rate:
+            return
+        sec = (total - done) / self._rate
+        _pid, size, _cached, to_stick = self._queue[pos]
+        if step == STEP_WRITE:
+            sec += total / (self._rates.get(STEP_READ) or self._rate)
+        elif to_stick and step != STEP_READ:
+            own = queue_seconds([(pid, size or total, True, True)], self._rates)
+            if own is None:
+                return
+            sec += own
+        rest = queue_seconds(self._queue[pos + 1:], self._rates)
+        if rest is not None:
+            self.plabel.setText(f"{self.plabel.text()}   |   Insgesamt noch {duration_text(sec + rest)}")
+
     def _on_row(self, pid, step, done, total):
+        self._show_total_time(pid, step, done, total)
         b = self._bar(pid)
         if not b:
             return
         if total:
-            self._set_bar(b, "aktiv", done * 100 / total, f"{step} %p%")
+            self._set_bar(b, "aktiv", done * 100 / total, f"{step}: {progress_text(done, total, self._rate)}")
         else:
-            self._set_bar(b, "aktiv", None, step)
+            self._set_bar(b, "aktiv", None, f"{step}: {progress_text(done, None, self._rate)}" if done else step)
 
     def downloaded_ids(self):
         """Fertig im Zwischenspeicher und noch nicht auf dem Stick."""
@@ -530,30 +660,44 @@ class MainWindow(QMainWindow):
                     n_ok += 1
                 else:
                     n_unv += 1
+            s_inst, s_new = (inst or {}).get("size"), chk.get("size")
+            if chk.get("local") and not s_new:
+                try:
+                    s_new = Path(chk["url"]).stat().st_size
+                except OSError:
+                    pass
+            size = s_inst or s_new if status == core.AKTUELL else s_new or s_inst
             cb = QTableWidgetItem()
             cb.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
             cb.setCheckState(Qt.Checked if p["id"] in keep else Qt.Unchecked)
             cb.setData(Qt.UserRole, p["id"])
+            cb.setIcon(self.icons.get(p))
+            cb.setToolTip(p["name"])
             vals = [p["name"], p["folder"], inst["version"] if inst else "-",
-                    chk.get("version", "-") if chk.get("status") == "ok" else "-", status,
+                    chk.get("version", "-") if chk.get("status") == "ok" else "-", size_text(size), status,
                     p["check"]["path"] if p.get("own") else p["homepage"], inst["sha_status"] if inst else "-",
                     f"{p['secure_boot']['native']}: {p['secure_boot']['note']}"]
             self.table.setItem(r, 0, cb)
             bar = QProgressBar()
             self.bars[p["id"]] = bar
             self._fill_bar(bar, p, chk, inst, status)
-            self.table.setCellWidget(r, 6, bar)
-            for c, v in zip([1, 2, 3, 4, 5, 7, 8, 9], vals):
+            self.table.setCellWidget(r, 7, bar)
+            for c, v in zip([1, 2, 3, 4, 5, 6, 8, 9, 10], vals):
                 it = QTableWidgetItem(str(v))
                 if c == 5:
+                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    it.setToolTip(f"Auf dem Stick: {size_text(s_inst)}\nDownload: {size_text(s_new)}"
+                                  + (" (gepackt)" if chk.get("archive") else ""))
+                if c == 6:
                     it.setForeground(QColor(STATUS_COLORS.get(status, "#555")))
                     tip = chk.get("note") or ""
                     if chk.get("checksum_insecure"):
                         tip += " Hinweis: Prüfsumme kam über eine unverschlüsselte Weiterleitung."
                     it.setToolTip(tip.strip())
-                if c == 9:
+                if c == 10:
                     it.setToolTip(v)
                 self.table.setItem(r, c, it)
+        self.icons.load_missing(self.catalog)
         self.lbl["upd"].setText(str(n_upd))
         self.lbl["integ"].setText(f"{n_ok} geprüft, {n_unv} ohne offizielle Prüfsumme")
         n_sel = len(self.selected_ids())
@@ -563,13 +707,28 @@ class MainWindow(QMainWindow):
         if not self._widths_set:  # Startbreiten nur einmal setzen, danach gilt deine Einstellung
             self._widths_set = True
             saved = self.cfg.get("column_widths")
+            if saved and len(saved) == len(COLS) - 1:   # vor 1.6 gab es die Spalte „Größe“ noch nicht
+                saved = saved[:5] + [80] + saved[5:]
+                saved[7] = max(saved[7], 400)
             if saved and len(saved) == len(COLS):
                 for c, wdt in enumerate(saved):
                     self.table.setColumnWidth(c, wdt)
+                self.table.setColumnWidth(0, max(self.table.columnWidth(0), 62))
             else:
                 self.table.resizeColumnsToContents()
-                self.table.setColumnWidth(6, 270)
-                self.table.setColumnWidth(7, min(self.table.columnWidth(7), 420))
+                self.table.setColumnWidth(0, 62)
+                self.table.setColumnWidth(5, max(self.table.columnWidth(5), 80))
+                self.table.setColumnWidth(7, 400)
+                self.table.setColumnWidth(8, min(self.table.columnWidth(8), 420))
+
+    def _icon_ready(self, pid):
+        self.table.blockSignals(True)
+        for r in range(self.table.rowCount()):
+            it = self.table.item(r, 0)
+            if it and it.data(Qt.UserRole) == pid:
+                it.setIcon(self.icons.get(self.project(pid)))
+        self.table.blockSignals(False)
+        self.table.viewport().update()
 
     def closeEvent(self, event):
         """Spaltenbreiten für den nächsten Start merken."""
@@ -773,6 +932,8 @@ class MainWindow(QMainWindow):
             self.refresh_stick()
             self.log("Auswahl gespeichert. Auf dem Stick ist nichts zu ändern.")
             return
+        if ready and self.root:
+            parts.append(self._estimate_text(ready).strip())
         box = QMessageBox(QMessageBox.Warning if files else QMessageBox.Question, "Auswahl übernehmen",
                           "\n\n".join(parts) + "\n\nSo übernehmen?", QMessageBox.Yes | QMessageBox.No, self)
         box.setDefaultButton(QMessageBox.No if files else QMessageBox.Yes)
@@ -816,8 +977,26 @@ class MainWindow(QMainWindow):
             msg += "\n\nNicht durchgeführt:\n" + "\n".join(bad)
         QMessageBox.information(self, "Auswahl übernommen", msg)
 
+    def _estimate_text(self, items):
+        """Voraussichtliche Dauer für das Bestätigungsfenster."""
+        queue = self._make_queue(items, True)
+        rates = self._known_rates()
+        missing = [q for q in queue if not q[2]]
+        sec = queue_seconds([(i, n, True, s) for i, n, _c, s in queue], rates)
+        if not rates.get(STEP_WRITE):
+            text = "noch nicht abschätzbar, erst „Geschwindigkeit testen“ ausführen"
+        elif sec is None:
+            text = "nicht abschätzbar, bei mindestens einer Datei ist die Größe unbekannt"
+        else:
+            text = duration_text(sec) + " für Kopieren und Kontrolle"
+            if missing:
+                text += f", dazu der Download von {len(missing)} Datei(en)"
+        total = sum(n or 0 for _i, n, _c, _s in queue)
+        return (f"\nMenge: {size_text(total)}" if total else "") + f"\nDauer: {text}"
+
     def _transfer(self, w, root, items, keep):
         """Herunterladen, prüfen, auf den Stick kopieren. items: [(Projekt, Prüfergebnis)]"""
+        self._queue = self._make_queue(items, True)
         ok, bad = [], []
         for p, r in items:
             try:
@@ -859,6 +1038,7 @@ class MainWindow(QMainWindow):
             return
 
         def task(w):
+            self._queue = self._make_queue([(p, r) for p, r, _ in cands], False)
             ok, bad = [], []
             for p, r, _ in cands:
                 w.message.emit(f"Lade {p['name']} {r['version']} …")
@@ -911,6 +1091,7 @@ class MainWindow(QMainWindow):
                          f"(/ISO/{p['folder']}/{r['target_name']})")
         txt = ("Folgende Änderungen werden auf den Stick geschrieben:\n\n" + "\n".join(lines)
                + f"\n\nStick: {self.disk['model']}, Serien-Nr. {self.disk['serial']}"
+               + self._estimate_text([(p, r) for p, r, _ in cands]) +
                "\n\nDie bisherige Datei wird erst gelöscht, wenn die neue vollständig geschrieben und "
                "auf dem Stick erneut geprüft wurde.")
         if QMessageBox.question(self, "Auf den Stick schreiben?", txt) != QMessageBox.Yes:

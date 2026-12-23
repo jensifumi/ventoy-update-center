@@ -374,7 +374,6 @@ def install_to_stick(root, project, version, local_file, file_hash, verified,
         with open(local_file, "rb") as src, open(part, "wb") as dst:
             done = unsynced = 0
             wtime = 0.0   # nur die Zeit auf dem Stick, nicht das Lesen von der Festplatte
-            label = "Übertragung"
             while True:
                 if cancel and cancel():
                     raise Cancelled()
@@ -390,10 +389,8 @@ def install_to_stick(root, project, version, local_file, file_hash, verified,
                     os.fdatasync(dst.fileno())
                     unsynced = 0
                 wtime += time.monotonic() - t0
-                if not unsynced:
-                    label = f"Übertragung {done / MB / max(wtime, 0.001):.0f} MB/s,"
                 if progress:
-                    progress(label, done, size)
+                    progress("Übertragung", done, size)
             t0 = time.monotonic()
             dst.flush()
             os.fsync(dst.fileno())
@@ -539,13 +536,14 @@ def scan_stick(root, catalog):
     result = {}
     for p in catalog:
         e = manifest.get(p["id"])
-        if e and (Path(root) / e["rel"].lstrip("/")).exists():
+        f = Path(root) / e["rel"].lstrip("/") if e else None
+        if f and f.exists():
             sha_status = ("geprüft (offiziell)" if e.get("verified_official")
                           else "eigene Datei, beim Kopieren geprüft" if p.get("own")
                           else "ohne offizielle Prüfsumme")
             result[p["id"]] = {"file": Path(e["rel"]).name, "rel": e["rel"], "version": e["version"],
                                "sha_status": sha_status, "installed": e.get("installed"),
-                               "sha256": e.get("sha256")}
+                               "sha256": e.get("sha256"), "size": f.stat().st_size}
             continue
         rx = re.compile(p.get("filename_regex", "$^"))
         hits = [(i, rx.match(i["name"])) for i in images]
@@ -555,7 +553,8 @@ def scan_stick(root, catalog):
                 return h[1].groupdict().get("v") or ""
             i, m = max(hits, key=lambda h: version_key(ver(h)))
             result[p["id"]] = {"file": i["name"], "rel": i["rel"], "version": ver((i, m)) or "unbekannt",
-                               "sha_status": "nicht geprüft (manuell kopiert)", "installed": None}
+                               "sha_status": "nicht geprüft (manuell kopiert)", "installed": None,
+                               "size": i["size"]}
     return result
 
 
