@@ -601,6 +601,11 @@ def check_auto_link(p):
     if not best:
         raise CheckError("Hinter dem Update-Link liegt keine Datei, die zum eingetragenen Dateinamen passt.")
     v, f = best
+    if v == "unbekannt":   # Dateiname ohne Version: Datum der Datei auf dem Server
+        try:
+            v = parsedate_to_datetime(_head(f["url"]).get("Last-Modified")).strftime("%Y-%m-%d")
+        except (CheckError, TypeError, ValueError):
+            pass
     if v == "unbekannt":
         raise CheckError("Weder der Dateiname noch der Server nennt eine Version oder ein Datum.")
     h = f["sha256"] or _neighbour_sum(f)
