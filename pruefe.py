@@ -25,6 +25,10 @@ def one(a):
             except Exception as e: x=" "+str(e)[:150]
         out.append(f"FEHL {pid} [{n}] {r['note'][:150]}{x}")
     return "\n".join(out)
+for a,rx in(("https://www.hirensbootcd.org/download/",r'(?i).{60}(?:\.iso|sha-?256|version|v1\.0).{100}'),("https://www.memtest86.com/download.htm",r'(?i).{60}(?:usb\.zip|usb\.tar|\bv?1[0-9]\.[0-9]).{80}'),("https://www.memtest86.com/whats-new.html",r'(?i).{30}version.{60}')):
+    try:
+        t,f=S.http_get(a); print('### SEITE',f,len(t)); [print('### ..',re.sub(r'\s+',' ',m)) for m in re.findall(rx,re.sub(r'\s+',' ',t))[:12]]
+    except Exception as e: print('### SEITE',e)
 cat=[(p["id"],p["name"],p["folder"],[p["check"]]) for p in S.load_catalog() if p["check"]["type"] not in("manual","fedora_json")]
 with ThreadPoolExecutor(8) as ex:
     print("### NEU"); [print(x) for x in ex.map(one,C)]

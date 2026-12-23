@@ -443,6 +443,17 @@ def _file_of(url):
     return urllib.parse.unquote(path.rsplit("/", 1)[-1])
 
 
+def _sourceforge(url, base):
+    """SourceForge nennt in seinen Seiten auch bloße Pfade. Daraus die offizielle Download-Adresse bilden."""
+    m = re.match(r"https://sourceforge\.net/projects/([^/]+)/files/", base)
+    if not m or not url.startswith("https://sourceforge.net/"):
+        return url
+    path = re.sub(r"^/projects/[^/]+/files/", "/", urllib.parse.urlsplit(url).path)
+    if path.endswith("/download"):
+        path = path[:-len("/download")]
+    return f"https://downloads.sourceforge.net/project/{m.group(1)}{path}"
+
+
 def _json_hashes(node, out):
     """Prüfsummen aus JSON: Objekte, die eine Datei und daneben einen sha256-Wert nennen (z.B. Tails)."""
     if isinstance(node, dict):
@@ -466,7 +477,10 @@ def _images_in(text, base):
     except ValueError:
         pass
     for m in _IMG_TOKEN.finditer(html.unescape(text)):
-        url = urllib.parse.urljoin(base, m.group(0).lstrip("*"))
+        token = m.group(0).lstrip("*")
+        if base.startswith("https://sourceforge.net/projects/") and not token.startswith(("http", "/")):
+            token = "/" + token   # vollständiger Pfad im Projekt, nicht relativ zur Seite
+        url = _sourceforge(urllib.parse.urljoin(base, token), base)
         name = _file_of(url)
         if name.startswith(".") or "/" in name or "\\" in name or not url.startswith("https://"):
             continue
@@ -561,7 +575,10 @@ def _neighbour_sum(f):
             continue
         if text.lstrip()[:1] == "<":   # Fehlerseite statt Prüfsummen
             continue
-        h = parse_sums(text, f["name"]).get(f["name"])
+        got = parse_sums(text, f["name"])
+        h = got.get(f["name"])
+        if not h and name.startswith(f["name"]) and len(got) == 1:
+            h = next(iter(got.values()))   # eigene Prüfsummendatei, nennt aber den ausführlichen Dateinamen
         if h:
             return h
     return None
