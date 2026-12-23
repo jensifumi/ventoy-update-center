@@ -1,0 +1,27 @@
+# Paket für CachyOS/Arch: liefert das AppImage aus. pkgver setzt die GitHub-Aktion bei jedem Bau.
+pkgname=ventoy-update-center
+pkgver=0
+pkgrel=1
+pkgdesc="Ventoy-Multiboot-Stick einrichten und ISO-Dateien aktuell halten (AppImage)"
+arch=('x86_64')
+url="https://github.com/jensifumi/ventoy-update-center"
+license=('MIT' 'LGPL-3.0-only' 'PSF-2.0' 'LicenseRef-Drittkomponenten')
+depends=('fuse3' 'udisks2' 'polkit' 'util-linux' 'systemd' 'xdg-utils')
+optdepends=('libnotify: Benachrichtigung bei neuen ISO-Versionen')
+options=('!strip' '!debug')
+source=("Ventoy-Update-Center.AppImage"
+        "ventoy-update-center.sh"
+        "ventoy-update-center.desktop"
+        "ventoy-update-center.png"
+        "LICENSE"
+        "LIZENZEN-DRITTER.md")
+noextract=("Ventoy-Update-Center.AppImage")
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 Ventoy-Update-Center.AppImage "$pkgdir/opt/ventoy-update-center/Ventoy-Update-Center.AppImage"
+  install -Dm755 ventoy-update-center.sh "$pkgdir/usr/bin/ventoy-update-center"
+  install -Dm644 ventoy-update-center.desktop "$pkgdir/usr/share/applications/ventoy-update-center.desktop"
+  install -Dm644 ventoy-update-center.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/ventoy-update-center.png"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/ventoy-update-center" LICENSE LIZENZEN-DRITTER.md
+}

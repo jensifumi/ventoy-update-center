@@ -1,0 +1,7 @@
+[Unit]
+Description=Ventoy Update Center: Prüfung auf neue ISO-Versionen
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@BIN@/ventoy-update-center --check

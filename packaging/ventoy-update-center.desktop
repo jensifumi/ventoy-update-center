@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ventoy Update Center
+GenericName=ISO-Dateien und Ventoy aktuell halten
+Comment=Ventoy-Multiboot-Stick prüfen und aktualisieren
+Exec=@BIN@/ventoy-update-center
+Icon=drive-removable-media-usb
+Terminal=false
+Categories=System;Utility;
+Keywords=Ventoy;ISO;USB;Update;

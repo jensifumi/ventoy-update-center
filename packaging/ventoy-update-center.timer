@@ -1,0 +1,10 @@
+[Unit]
+Description=Ventoy Update Center: wöchentliche Prüfung
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

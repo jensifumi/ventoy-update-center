@@ -1,0 +1,316 @@
+{
+  "_info": "Zentrale Liste der unterstützten ISO-Projekte. Nur offizielle Quellen eintragen. Siehe ANLEITUNG-Programm.md, Abschnitt 'Weitere ISO-Projekte hinzufügen'.",
+  "projects": [
+    {
+      "id": "windows11",
+      "name": "Windows 11",
+      "folder": "Windows",
+      "homepage": "https://www.microsoft.com/de-de/software-download/windows11",
+      "filename_regex": "^Win11_(?P<v>[0-9A-Za-z.]+)_German_x64.*\\.iso$",
+      "check": {
+        "type": "manual",
+        "reason": "Microsoft erzeugt Download-Links nur zeitlich begrenzt im Browser. Prüfsummen stehen auf derselben Seite."
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Von Microsoft signiert."
+      }
+    },
+    {
+      "id": "mint",
+      "name": "Linux Mint Cinnamon",
+      "folder": "Linux",
+      "homepage": "https://linuxmint.com/download.php",
+      "filename_regex": "^linuxmint-(?P<v>[0-9.]+)-cinnamon-64bit\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://mirrors.edge.kernel.org/linuxmint/stable/",
+        "dir_regex": "href=\"(?P<v>[0-9]+(?:\\.[0-9]+)?)/\"",
+        "sums_url": "https://mirrors.edge.kernel.org/linuxmint/stable/{dir}/sha256sum.txt",
+        "file_regex": "^linuxmint-(?P<v>[0-9.]+)-cinnamon-64bit\\.iso$",
+        "download_url": "https://mirrors.edge.kernel.org/linuxmint/stable/{dir}/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Ubuntu-Bootloader (shim). Enthält Timeshift, GParted und Laufwerke-Werkzeug für die Reparatur."
+      }
+    },
+    {
+      "id": "cachyos",
+      "name": "CachyOS Desktop",
+      "folder": "Linux",
+      "homepage": "https://cachyos.org/download/",
+      "filename_regex": "^cachyos-desktop-linux-(?P<v>[0-9]{6})\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://mirror.cachyos.org/ISO/desktop/",
+        "dir_regex": "href=\"(?P<v>[0-9]{6})/\"",
+        "sums_url": "https://mirror.cachyos.org/ISO/desktop/{dir}/cachyos-desktop-linux-{dir}.iso.sha256",
+        "single_file": "cachyos-desktop-linux-{dir}.iso",
+        "file_regex": "^cachyos-desktop-linux-(?P<v>[0-9]{6})\\.iso$",
+        "download_url": "https://mirror.cachyos.org/ISO/desktop/{dir}/{file}"
+      },
+      "secure_boot": {
+        "native": "nein",
+        "note": "Live-System nicht signiert. Startet über die Secure-Boot-Umgehung von Ventoy."
+      }
+    },
+    {
+      "id": "debian",
+      "name": "Debian (DVD-1, offline installierbar)",
+      "folder": "Linux",
+      "homepage": "https://www.debian.org/CD/http-ftp/",
+      "filename_regex": "^debian-(?P<v>[0-9]+\\.[0-9]+\\.[0-9]+)-amd64-DVD-1\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-dvd/SHA256SUMS",
+        "file_regex": "^debian-(?P<v>[0-9]+\\.[0-9]+\\.[0-9]+)-amd64-DVD-1\\.iso$",
+        "download_url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-dvd/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu Desktop (LTS)",
+      "folder": "Linux",
+      "homepage": "https://ubuntu.com/download/desktop",
+      "filename_regex": "^ubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://releases.ubuntu.com/",
+        "dir_regex": "href=\"(?P<v>[0-9][02468]\\.04(?:\\.[0-9]+)*)/\"",
+        "sums_url": "https://releases.ubuntu.com/{dir}/SHA256SUMS",
+        "file_regex": "^ubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+        "download_url": "https://releases.ubuntu.com/{dir}/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "kali",
+      "name": "Kali Linux (Installer)",
+      "folder": "Linux",
+      "homepage": "https://www.kali.org/get-kali/",
+      "filename_regex": "^kali-linux-(?P<v>[0-9]{4}\\.[0-9]+[a-z]?)-installer-amd64\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://cdimage.kali.org/current/SHA256SUMS",
+        "file_regex": "^kali-linux-(?P<v>[0-9]{4}\\.[0-9]+[a-z]?)-installer-amd64\\.iso$",
+        "download_url": "https://cdimage.kali.org/kali-{v}/{file}"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "[zu bestätigen] Startet in jedem Fall über die Secure-Boot-Umgehung von Ventoy."
+      }
+    },
+    {
+      "id": "fedora",
+      "name": "Fedora Workstation",
+      "folder": "Linux",
+      "homepage": "https://fedoraproject.org/workstation/download",
+      "filename_regex": "^Fedora-Workstation-Live-(?P<v>[0-9]+-[0-9.]+)\\.x86_64\\.iso$",
+      "check": {
+        "type": "fedora_json",
+        "url": "https://fedoraproject.org/releases.json",
+        "variant": "Workstation",
+        "arch": "x86_64"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "proxmox-ve",
+      "name": "Proxmox VE",
+      "folder": "Server",
+      "homepage": "https://www.proxmox.com/de/downloads",
+      "filename_regex": "^proxmox-ve_(?P<v>[0-9]+\\.[0-9]+-[0-9]+)\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://enterprise.proxmox.com/iso/SHA256SUMS",
+        "file_regex": "^proxmox-ve_(?P<v>[0-9]+\\.[0-9]+-[0-9]+)\\.iso$",
+        "download_url": "https://enterprise.proxmox.com/iso/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Secure Boot wird seit Proxmox VE 8.1 unterstützt."
+      }
+    },
+    {
+      "id": "pbs",
+      "name": "Proxmox Backup Server",
+      "folder": "Server",
+      "homepage": "https://www.proxmox.com/de/downloads",
+      "filename_regex": "^proxmox-backup-server_(?P<v>[0-9]+\\.[0-9]+-[0-9]+)\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://enterprise.proxmox.com/iso/SHA256SUMS",
+        "file_regex": "^proxmox-backup-server_(?P<v>[0-9]+\\.[0-9]+-[0-9]+)\\.iso$",
+        "download_url": "https://enterprise.proxmox.com/iso/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Secure Boot wird seit PBS 3.1 unterstützt."
+      }
+    },
+    {
+      "id": "opnsense",
+      "name": "OPNsense (DVD-Installer)",
+      "folder": "Netzwerk",
+      "homepage": "https://opnsense.org/download/",
+      "filename_regex": "^OPNsense-(?P<v>[0-9]+\\.[0-9]+)-dvd-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://pkg.opnsense.org/releases/",
+        "dir_regex": "href=\"(?P<v>[0-9]+\\.[0-9]+)/\"",
+        "sums_url": "https://pkg.opnsense.org/releases/{dir}/OPNsense-{dir}-checksums-amd64.sha256",
+        "file_regex": "^OPNsense-(?P<v>[0-9]+\\.[0-9]+)-dvd-amd64\\.iso\\.bz2$",
+        "download_url": "https://pkg.opnsense.org/releases/{dir}/{file}",
+        "archive": "bz2",
+        "target_name": "OPNsense-{v}-dvd-amd64.iso"
+      },
+      "secure_boot": {
+        "native": "nein",
+        "note": "FreeBSD-basiert, nicht signiert. Startet über die Secure-Boot-Umgehung von Ventoy. Ventoy-Kompatibilität [zu bestätigen]."
+      }
+    },
+    {
+      "id": "linuxcnc",
+      "name": "LinuxCNC (Debian, PREEMPT-RT)",
+      "folder": "CNC",
+      "homepage": "https://www.linuxcnc.org/downloads/",
+      "filename_regex": "^linuxcnc_(?P<v>[0-9]+\\.[0-9]+\\.[0-9]+)-amd64\\.hybrid\\.iso$",
+      "check": {
+        "type": "page_regex",
+        "url": "https://www.linuxcnc.org/iso/",
+        "version_regex": "linuxcnc_(?P<v>[0-9]+\\.[0-9]+\\.[0-9]+)-amd64\\.hybrid\\.iso\"",
+        "download_url": "https://www.linuxcnc.org/iso/linuxcnc_{v}-amd64.hybrid.iso"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "[zu bestätigen] Projekt veröffentlicht keine Prüfsumme für das ISO."
+      }
+    },
+    {
+      "id": "rescuezilla",
+      "name": "Rescuezilla",
+      "folder": "Rettung",
+      "homepage": "https://rescuezilla.com/download",
+      "filename_regex": "^rescuezilla-(?P<v>[0-9.]+)-64bit\\.[a-z]+\\.iso$",
+      "check": {
+        "type": "github_release",
+        "repo": "rescuezilla/rescuezilla",
+        "asset_regex": "^rescuezilla-(?P<v>[0-9.]+)-64bit\\.(?P<variant>[a-z]+)\\.iso$",
+        "checksum_asset_regex": "(?i)sha256"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Ubuntu-basiert mit signiertem Bootloader [zu bestätigen]."
+      }
+    },
+    {
+      "id": "systemrescue",
+      "name": "SystemRescue",
+      "folder": "Rettung",
+      "homepage": "https://www.system-rescue.org/Download/",
+      "filename_regex": "^systemrescue-(?P<v>[0-9.]+)-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://www.system-rescue.org/Download/",
+        "dir_regex": "releases/(?P<v>[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)/systemrescue-",
+        "sums_url": "https://www.system-rescue.org/releases/{dir}/systemrescue-{dir}-amd64.iso.sha256",
+        "single_file": "systemrescue-{dir}-amd64.iso",
+        "file_regex": "^systemrescue-(?P<v>[0-9.]+)-amd64\\.iso$",
+        "download_url": "https://fastly-cdn.system-rescue.org/releases/{dir}/{file}"
+      },
+      "secure_boot": {
+        "native": "nein",
+        "note": "[zu bestätigen] Nicht signiert. Startet über die Secure-Boot-Umgehung von Ventoy."
+      }
+    },
+    {
+      "id": "gparted",
+      "name": "GParted Live",
+      "folder": "Rettung",
+      "homepage": "https://gparted.org/download.php",
+      "filename_regex": "^gparted-live-(?P<v>[0-9.]+-[0-9]+)-amd64\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://gparted.org/gparted-live/stable/CHECKSUMS.TXT",
+        "file_regex": "^gparted-live-(?P<v>[0-9.]+-[0-9]+)-amd64\\.iso$",
+        "download_url": "https://downloads.sourceforge.net/project/gparted/gparted-live-stable/{v}/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Laut Projekt: funktioniert mit UEFI Secure Boot (amd64)."
+      }
+    },
+    {
+      "id": "hirens",
+      "name": "Hiren's BootCD PE",
+      "folder": "Rettung",
+      "homepage": "https://www.hirensbootcd.org/download/",
+      "filename_regex": "^HBCD_PE_x64-v(?P<v>[0-9.]+)\\.iso$",
+      "check": {
+        "type": "page_regex",
+        "url": "https://www.hirensbootcd.org/download/",
+        "version_regex": "BootCD PE x64 \\(v(?P<v>[0-9.]+)\\)",
+        "sha256_regex": "(?s)ISO SHA-256.{0,400}?(?P<h>[0-9a-fA-F]{64})",
+        "download_url": "https://www.hirensbootcd.org/files/HBCD_PE_x64.iso",
+        "target_name": "HBCD_PE_x64-v{v}.iso"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Windows-PE-basiert, von Microsoft signiert [zu bestätigen]."
+      }
+    },
+    {
+      "id": "memtest86",
+      "name": "MemTest86 (PassMark)",
+      "folder": "Diagnose",
+      "homepage": "https://www.memtest86.com/download.htm",
+      "filename_regex": "^memtest86-(?P<v>[0-9.]+)-usb\\.img$",
+      "check": {
+        "type": "page_regex",
+        "url": "https://www.memtest86.com/download.htm",
+        "version_regex": "(?P<v>[0-9]+\\.[0-9]+) Build",
+        "download_url": "https://www.memtest86.com/downloads/memtest86-usb.zip",
+        "archive": "zip",
+        "member_regex": "\\.img$",
+        "target_name": "memtest86-{v}-usb.img"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Nur UEFI. Projekt veröffentlicht keine Prüfsumme. Start als .img über Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "memtest86plus",
+      "name": "Memtest86+",
+      "folder": "Diagnose",
+      "homepage": "https://www.memtest.org/",
+      "filename_regex": "^memtest86plus-(?P<v>[0-9.]+)-x86_64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://www.memtest.org/",
+        "dir_regex": "download/v(?P<v>[0-9]+\\.[0-9]+)/mt86plus",
+        "sums_url": "https://www.memtest.org/download/v{dir}/sha256sum.txt",
+        "file_regex": "^mt86plus_(?P<v>[0-9]+\\.[0-9]+)_x86_64\\.iso\\.zip$",
+        "download_url": "https://www.memtest.org/download/v{dir}/{file}",
+        "archive": "zip",
+        "member_regex": "\\.iso$",
+        "target_name": "memtest86plus-{v}-x86_64.iso"
+      },
+      "secure_boot": {
+        "native": "teilweise",
+        "note": "Ab v9.00 signiert, aber nicht von Microsoft. Startet über die Secure-Boot-Umgehung von Ventoy."
+      }
+    }
+  ]
+}
