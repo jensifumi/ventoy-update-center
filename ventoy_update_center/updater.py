@@ -160,6 +160,9 @@ def prepare(project, res, progress=None, cancel=None, allow_unverified=False):
         info = json.loads(ready_marker.read_text())
         if info.get("source_sha256") == res.get("sha256") and info.get("version") == res["version"]:
             return final, info["sha256"], info["verified"]
+        # Andere Version unter gleichem Dateinamen: nicht mit der neuen verwechseln
+        final.unlink()
+        ready_marker.unlink()
 
     if not raw.exists():
         download(res["url"], raw, lambda d, t: progress and progress("Download", d, t), cancel)
@@ -257,6 +260,47 @@ def install_to_stick(root, project, version, local_file, file_hash, verified,
     store.log("uebertragung", projekt=project["id"], version=version, datei=str(target.name),
               ergebnis="ok", alte_datei_entfernt=bool(old_path and old_path != target and not keep_old))
     return target
+
+
+def stick_files(root, project, catalog):
+    """Dateien auf dem Stick, die zu einem Projekt gehören (auch behaltene ältere Versionen).
+    Dateien, die ein anderes Projekt verwaltet, gehören nie dazu."""
+    root = Path(root)
+    manifest = stick.read_manifest(root)
+    foreign = {e.get("rel") for pid, e in manifest.items() if pid != project["id"]}
+    others = [re.compile(p.get("filename_regex", "$^")) for p in catalog if p["id"] != project["id"]]
+    rels = []
+    e = manifest.get(project["id"])
+    if e:
+        rels.append(e["rel"])
+    rx = re.compile(project.get("filename_regex", "$^"))
+    for i in stick.list_images(root):
+        if i["rel"] not in rels and i["rel"] not in foreign and i["folder"] == project["folder"] \
+                and rx.match(i["name"]) and not any(o.match(i["name"]) for o in others):
+            rels.append(i["rel"])
+    base = (root / "ISO").resolve()
+    out = []
+    for rel in rels:
+        p = root / rel.lstrip("/")
+        if p.is_file() and base in p.resolve().parents:
+            out.append((rel, p.stat().st_size))
+    return out
+
+
+def remove_from_stick(root, project, rels):
+    """Löscht die (vorher bestätigten) Dateien eines Projekts vom Stick und räumt Menü und Verwaltung auf."""
+    root = Path(root)
+    base = (root / "ISO").resolve()
+    for rel in rels:
+        p = root / rel.lstrip("/")
+        if base not in p.resolve().parents:
+            raise UpdateError(f"Unerwarteter Pfad, nichts gelöscht: {rel}")
+        p.unlink(missing_ok=True)
+    manifest = stick.read_manifest(root)
+    if manifest.pop(project["id"], None) is not None:
+        stick.write_manifest(root, manifest)
+    update_menu(root, manifest)
+    store.log("entfernt", projekt=project["id"], dateien=list(rels), ergebnis="ok")
 
 
 def import_manual(root, project, src_file, version=None, expected_sha=None, progress=None, cancel=None):

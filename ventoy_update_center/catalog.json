@@ -126,6 +126,23 @@
       }
     },
     {
+      "id": "tails",
+      "name": "Tails",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://tails.net/install/",
+      "filename_regex": "^tails-amd64-(?P<v>[0-9.]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://tails.net/install/v2/Tails/amd64/stable/latest.json",
+        "file_regex": "^tails-amd64-(?P<v>[0-9.]+)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Start über Ventoy noch nicht getestet"
+      }
+    },
+    {
       "id": "proxmox-ve",
       "name": "Proxmox VE",
       "folder": "Server",

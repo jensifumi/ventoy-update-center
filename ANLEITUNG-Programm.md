@@ -58,15 +58,31 @@ Menü **Datei → ISO manuell hinzufügen**: für Windows 11. Projekt wählen, �
 
 Menü **Stick → Vorhandenen Ventoy-Stick zuordnen**: falls der Stick schon mit Ventoy eingerichtet ist.
 
-## 3a. ISO-Auswahl verwalten
+## 3a. Programme auswählen und eigene Projekte
 
-Menü **Datei → ISO-Auswahl verwalten**. Hier legst du fest, welche Images das Programm verwaltet. Was du hier entfernst, bleibt auf dem Stick liegen, wird aber nicht mehr geprüft und aktualisiert.
+**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf.
 
-- **Aus der Software-Liste hinzufügen**: im Dropdown einen Eintrag wählen, „Hinzufügen“.
+- **Haken setzen**: Das Programm kommt auf den Stick.
+- **Haken entfernen**: Das Programm wird vom Stick gelöscht. Dazu muss der Stick angeschlossen sein.
+- Geändert wird erst nach **Übernehmen**. Vorher zeigt ein Fenster genau, was geladen und welche Datei gelöscht wird.
+
+**Eigenes Projekt hinzufügen** trägt ein Programm ein, das nicht in der Liste steht:
+
+1. **Name** eintragen, z.B. `Clonezilla`.
+2. **Update-Link** eintragen: die Adresse, unter der neue Versionen erscheinen. Möglich sind eine Download-Seite, ein Verzeichnis (auch mit Versionsordnern), eine Prüfsummenliste, ein GitHub-Projekt oder die Adresse der ISO-Datei selbst. Nur `https://`.
+3. **Link prüfen** klicken und bei **Datei** die richtige auswählen. `*` steht für die Versionsnummer.
+4. **Ordner** wählen und speichern. Das Programm fragt dann, ob die Datei gleich auf den Stick soll.
+
+Ab dann wird das Projekt wie alle anderen auf Updates geprüft. Liegt neben der Datei eine SHA256-Prüfsumme, wird sie benutzt, sonst fragt das Programm vor dem Download bzw. weist darauf hin. Nennt der Dateiname keine Version, gilt das Datum der Datei auf dem Server. Seiten, die ihre Links erst per JavaScript aufbauen, lassen sich nicht auslesen. Dann einen anderen Link des Anbieters nehmen, z.B. das Download-Verzeichnis.
+
+Eigene Projekte lassen sich im Ausklappmenü mit **Bearbeiten** ändern und mit **Aus Liste löschen** entfernen. Ob der eingetragene Link wirklich vom Hersteller stammt, musst du selbst prüfen.
+
+## 3b. Eigene ISO-Dateien und Ablageordner
+
+Menü **Datei → Eigene ISO-Dateien und Ablageordner**. Für ISO-Dateien, die schon auf deinem Rechner liegen. Was du hier entfernst, bleibt auf dem Stick liegen.
+
 - **Eigene Datei hinzufügen**: eine ISO- oder IMG-Datei auf deinem Rechner auswählen oder einfach in die Liste ziehen. Danach fragt das Programm nach dem Zielordner auf dem Stick. Das Programm merkt sich den Pfad. Änderst du die Datei, steht in der Tabelle „Datei geändert“, und du kannst sie wie ein Update installieren. Die Originaldatei wird nie gelöscht.
 - **Ablageordner** (Standard `~/Ventoy-Ablage`): jede ISO-Datei, die du dort ablegst, wird automatisch verwendet. Direkt im Ordner → `/ISO/Eigene` auf dem Stick. In einem Unterordner, z.B. `Ventoy-Ablage/Linux/` → `/ISO/Linux`. Zum Entfernen die Datei aus dem Ordner nehmen.
-- **Neuen Eintrag in die Liste**: Name, Zielordner, offizielle Seite und Dateiname (z.B. `clonezilla-live-*-amd64.iso`, `*` steht für die Version). Der Eintrag erscheint danach im Dropdown und zeigt Link und Status „Manuelle Prüfung erforderlich“. Neue Versionen übernimmst du über „ISO manuell hinzufügen“.
-- **Liste als Datei bearbeiten**: öffnet `catalog.local.json` im Editor, z.B. um eine automatische Versionsprüfung einzutragen (Abschnitt 7). Danach „Liste neu laden“.
 
 Bei eigenen Dateien gibt es keine offizielle Prüfsumme. Das Programm berechnet die Prüfsumme selbst und kontrolliert damit, dass die Kopie auf dem Stick fehlerfrei ist. Ob die Datei selbst echt ist, liegt bei dir.
 
@@ -98,9 +114,9 @@ Bei einem Sprung über Version 1.1.13 weist das Programm darauf hin, dass auf Se
 - Administratorrechte nur für Ventoy-Installation und Ventoy-Update (über `pkexec`). ISO-Dateien werden mit normalen Benutzerrechten geschrieben (Stick über udisks eingehängt).
 - Downloads ausschließlich von den in `catalog.json` hinterlegten offiziellen Adressen.
 
-## 7. Weitere offizielle ISO-Projekte hinzufügen
+## 7. Software-Liste als Datei bearbeiten (für Fortgeschrittene)
 
-Eigene Projekte gehören in `~/.config/ventoy-update-center/catalog.local.json` (wird bei Programm-Updates nicht überschrieben). Gleiche `id` wie ein Standard-Eintrag ersetzt diesen. Beispiel:
+Normalerweise reicht „Eigenes Projekt hinzufügen“ (Abschnitt 3a). Die Datei öffnet sich über **Datei → Software-Liste als Datei bearbeiten**. Eigene Projekte gehören in `~/.config/ventoy-update-center/catalog.local.json` (wird bei Programm-Updates nicht überschrieben). Gleiche `id` wie ein Standard-Eintrag ersetzt diesen. Beispiel:
 
 ```json
 {
@@ -130,6 +146,7 @@ Wichtige Felder:
   - `dir_then_sums`: Verzeichnisliste mit Versionsordnern, darin die Prüfsummen. Felder `index_url`, `dir_regex`, `sums_url` und `download_url` (Platzhalter `{dir}`), `file_regex`, optional `single_file`, wenn die Prüfsummendatei nur den Hash enthält.
   - `github_release`: Felder `repo`, `asset_regex`, `checksum_asset_regex`.
   - `page_regex`: Version (und optional SHA256 über `sha256_regex` mit Gruppe `h`) aus einer offiziellen Webseite. Anfälliger, weil sich Seiten ändern.
+  - `auto_link`: Felder `url` und `file_regex`. Das trägt „Eigenes Projekt hinzufügen“ ein.
   - `manual`: nur Hinweis und Link.
 - Optional `archive` (`bz2` oder `zip`), `member_regex` (welche Datei im ZIP) und `target_name` (Dateiname auf dem Stick, Platzhalter `{v}`).
 
@@ -151,8 +168,8 @@ Der Quellcode liegt auf GitHub im Repository `jensifumi/ventoy-update-center`. J
 | Ventoy-Update meldet Fehler | Stick bleibt nutzbar, ISO-Dateien sind nicht betroffen. Ausgabe steht im Update-Verlauf (Eintrag „Ventoy-Update“) |
 | Secure Boot nach Update „NICHT erkannt“ | Stick neu einlesen. Bleibt es dabei, „Ventoy aktualisieren“ erneut ausführen. Die Erkennung prüft die Dateien `grubx64_real.efi` bzw. `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` auf VTOYEFI [Prüfverfahren zu bestätigen] |
 | Keine Benachrichtigung | Einstellungen öffnen, Haken bei wöchentlicher Prüfung neu setzen. Status: `systemctl --user status ventoy-update-center.timer` |
-| Eigene Datei: Status „Fehler“ | Datei wurde verschoben oder gelöscht. In der ISO-Auswahl entfernen und neu hinzufügen |
-| Hinweis „catalog.local.json ist nicht lesbar“ | Tippfehler in der Datei (z.B. fehlendes Komma). Die Datei wird so lange ignoriert. Korrigieren, dann „Liste neu laden“ |
+| Eigene Datei: Status „Fehler“ | Datei wurde verschoben oder gelöscht. Unter „Eigene ISO-Dateien und Ablageordner“ entfernen und neu hinzufügen |
+| Hinweis „catalog.local.json ist nicht lesbar“ | Tippfehler in der Datei (z.B. fehlendes Komma). Die Datei wird so lange ignoriert. Korrigieren, dann das Programm neu starten |
 | Download abgebrochen | Wird beim nächsten Versuch fortgesetzt (Datei `.part` im Zwischenspeicher) |
 
 Dateien des Programms:

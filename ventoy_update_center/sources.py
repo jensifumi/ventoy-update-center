@@ -1,10 +1,13 @@
 """Versionsprüfung über die offiziellen Quellen aus catalog.json."""
 import hashlib
+import html
 import json
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from . import store
@@ -113,13 +116,19 @@ def own_projects(cfg):
 
 def active_projects(cfg=None):
     """Was das Programm verwaltet: ausgewählte Einträge der Software-Liste plus eigene Images.
-    selected_projects = None heißt: alle (Verhalten wie bisher)."""
+    selected_projects = None heißt: alle Standard-Einträge."""
     cfg = cfg or store.load_config()
-    sel = cfg.get("selected_projects")
     cat = load_catalog()
+    sel = selected_ids(cfg, cat)
+    return [p for p in cat if p["id"] in sel] + own_projects(cfg)
+
+
+def selected_ids(cfg, catalog=None):
+    """IDs der angehakten Einträge. Ohne gespeicherte Auswahl: alle außer denen mit "optional"."""
+    sel = cfg.get("selected_projects")
     if sel is not None:
-        cat = [p for p in cat if p["id"] in set(sel)]
-    return cat + own_projects(cfg)
+        return set(sel)
+    return {p["id"] for p in (catalog or load_catalog()) if not p.get("optional")}
 
 
 def all_projects(cfg=None):
@@ -136,31 +145,58 @@ def glob_to_regex(pattern):
     return "^" + rx + "$"
 
 
-def add_catalog_entry(name, folder, homepage, pattern):
-    """Neuen Eintrag in catalog.local.json schreiben (nur Hinweis + Link, keine automatische Prüfung)."""
+def _read_user_catalog():
     data = {"projects": []}
     if USER_CATALOG.exists():
         with open(USER_CATALOG, encoding="utf-8") as f:
             data = json.load(f)  # bei Fehler lieber abbrechen als die Datei zu überschreiben
     data.setdefault("projects", [])
-    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "eintrag"
-    ids = {p["id"] for p in load_catalog()} | {p.get("id") for p in data["projects"]}
-    pid, n = base, 2
-    while pid in ids:
-        pid, n = f"{base}-{n}", n + 1
-    data["projects"].append({
-        "id": pid, "name": name.strip(), "folder": clean_folder(folder), "homepage": homepage.strip(),
-        "filename_regex": glob_to_regex(pattern) if pattern.strip() else "$^",
-        "check": {"type": "manual",
-                  "reason": "Selbst eingetragen. Neue Versionen auf der offiziellen Seite prüfen "
-                            "und über „ISO manuell hinzufügen“ übernehmen."},
-        "secure_boot": {"native": "unbekannt", "note": ""},
-    })
+    return data
+
+
+def _write_user_catalog(data):
     ensure_user_catalog()
     tmp = USER_CATALOG.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(USER_CATALOG)
+
+
+def save_user_project(name, folder, link, pattern, pid=None):
+    """Eigenes Projekt anlegen oder (mit pid) ändern. Mit Link und Dateiname wird es automatisch geprüft."""
+    data = _read_user_catalog()
+    name, link, pattern = name.strip(), link.strip(), pattern.strip()
+    rx = glob_to_regex(pattern) if pattern else "$^"
+    if link and pattern:
+        check = {"type": "auto_link", "url": link, "file_regex": rx}
+    else:
+        check = {"type": "manual", "reason": "Kein Update-Link eingetragen. Neue Versionen über "
+                                             "„ISO manuell hinzufügen“ übernehmen."}
+    entry = {"id": pid, "name": name, "folder": clean_folder(folder), "homepage": link,
+             "filename_regex": rx, "pattern": pattern, "check": check,
+             "secure_boot": {"native": "unbekannt", "note": "Selbst eingetragen"}}
+    if pid:
+        for i, p in enumerate(data["projects"]):
+            if p.get("id") == pid:
+                data["projects"][i] = entry
+                break
+        else:
+            raise ValueError("Der Eintrag wurde nicht gefunden.")
+    else:
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "eintrag"
+        ids = {p["id"] for p in load_catalog()} | {p.get("id") for p in data["projects"]}
+        pid, n = base, 2
+        while pid in ids:
+            pid, n = f"{base}-{n}", n + 1
+        entry["id"] = pid
+        data["projects"].append(entry)
+    _write_user_catalog(data)
     return pid
+
+
+def delete_user_project(pid):
+    data = _read_user_catalog()
+    data["projects"] = [p for p in data["projects"] if p.get("id") != pid]
+    _write_user_catalog(data)
 
 
 def ensure_user_catalog():
@@ -382,6 +418,178 @@ def check_page_regex(p):
     return _result(p, v, url.rsplit("/", 1)[-1], url, h, [final])
 
 
+# ---------------- Selbst eingetragener Update-Link ----------------
+_IMG_TOKEN = re.compile(r"""[^\s"'<>()|\\,=]+?\.(?:iso|img)(?!\.?[\w-])(?:/download)?""", re.I)
+_UNSTABLE = re.compile(r"(?i)(?:^|[^a-z])(?:alpha|beta|rc|test|testing|dev|nightly|daily|snapshot)(?![a-z])")
+_VERSION = re.compile(r"(?<![A-Za-z0-9])v?(\d+(?:[._-]\d+)*[a-z]?)(?![A-Za-z0-9])")
+_GITHUB = re.compile(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/releases(?:/latest)?)?/?$")
+
+
+def pattern_from_name(name):
+    """'tails-amd64-7.6.iso' -> 'tails-amd64-*.iso'. Ohne erkennbare Version bleibt der Name."""
+    stem, dot, ext = name.rpartition(".")
+    masked = re.sub(r"(?i)x86[_-]64|x86|amd64|arm64|i[3-6]86|(?:64|32)-?bit", lambda m: "x" * len(m.group(0)), stem)
+    hits = list(_VERSION.finditer(masked))
+    if not hits:
+        return name
+    m = max(hits, key=lambda h: len(h.group(1)))
+    return stem[:m.start(1)] + "*" + stem[m.end(1):] + dot + ext
+
+
+def _file_of(url):
+    path = urllib.parse.urlsplit(url).path
+    if path.endswith("/download"):   # SourceForge
+        path = path[:-len("/download")]
+    return urllib.parse.unquote(path.rsplit("/", 1)[-1])
+
+
+def _json_hashes(node, out):
+    """Prüfsummen aus JSON: Objekte, die eine Datei und daneben einen sha256-Wert nennen (z.B. Tails)."""
+    if isinstance(node, dict):
+        h = node.get("sha256")
+        if isinstance(h, str) and HEX64.match(h):
+            for v in node.values():
+                if isinstance(v, str) and v.lower().endswith((".iso", ".img")):
+                    out[_file_of(v)] = h.lower()
+        for v in node.values():
+            _json_hashes(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            _json_hashes(v, out)
+
+
+def _images_in(text, base):
+    """Alle ISO/IMG-Dateien, die in einem Text (Webseite, Verzeichnis, Prüfsummenliste, JSON) vorkommen."""
+    found, sums = {}, parse_sums(text)
+    try:
+        _json_hashes(json.loads(text), sums)
+    except ValueError:
+        pass
+    for m in _IMG_TOKEN.finditer(html.unescape(text)):
+        url = urllib.parse.urljoin(base, m.group(0).lstrip("*"))
+        name = _file_of(url)
+        if name.startswith(".") or "/" in name or "\\" in name or not url.startswith("https://"):
+            continue
+        # Ein echter Link (mit Pfad) ist verlässlicher als der bloße Dateiname im Text
+        if name not in found or "/" in m.group(0) and "/" not in found[name]["raw"]:
+            found[name] = {"name": name, "url": url, "raw": m.group(0), "size": None}
+    for name, f in found.items():
+        f["sha256"] = sums.get(name)
+    return found
+
+
+def _head(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA}, method="HEAD")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.headers
+    except Exception as e:  # noqa: BLE001
+        raise CheckError(f"Datei nicht erreichbar: {url} ({e})") from e
+
+
+def find_images(link):
+    """Sucht hinter einem Update-Link nach ISO/IMG-Dateien. Der Link darf sein: ein GitHub-Projekt,
+    eine Download-Seite, ein Verzeichnis (auch mit Versionsordnern), eine Prüfsummenliste, eine
+    JSON-Datei oder direkt die Datei. Ergebnis: Liste {name, url, sha256, size, date}."""
+    link = link.strip()
+    if not link.startswith("https://"):
+        raise CheckError("Der Update-Link muss mit https:// beginnen.")
+    gh = _GITHUB.match(link)
+    if gh:
+        text, _ = http_get(f"https://api.github.com/repos/{gh.group(1)}/{gh.group(2)}/releases/latest")
+        rel = json.loads(text)
+        out, sums = [], parse_sums(rel.get("body") or "")
+        for a in rel.get("assets", []):
+            if re.search(r"(?i)sha256", a["name"]) and a.get("size", 0) < 1024 * 1024:
+                sums.update(parse_sums(http_get(a["browser_download_url"])[0]))
+        for a in rel.get("assets", []):
+            if a["name"].lower().endswith((".iso", ".img")):
+                d = str(a.get("digest") or "")
+                h = d[7:].lower() if d.startswith("sha256:") and HEX64.match(d[7:]) else sums.get(a["name"])
+                out.append({"name": a["name"], "url": a["browser_download_url"], "sha256": h,
+                            "size": a.get("size"), "date": None})
+        if not out:
+            raise CheckError("Im neuesten GitHub-Release gibt es keine ISO- oder IMG-Datei.")
+        return out
+    if _file_of(link).lower().endswith((".iso", ".img")):
+        h = _head(link)
+        size = h.get("Content-Length")
+        try:
+            date = parsedate_to_datetime(h.get("Last-Modified")).strftime("%Y-%m-%d")
+        except (TypeError, ValueError):
+            date = None
+        f = {"name": _file_of(link), "url": link, "date": date, "sha256": None,
+             "size": int(size) if size and size.isdigit() else None}
+        f["sha256"] = _neighbour_sum(f)
+        return [f]
+    text, final = http_get(link)
+    base = final if final.startswith("https://") else link
+    found = _images_in(text, base)
+    if not found:   # Verzeichnis mit Versionsordnern: die neuesten Ordner ansehen
+        here = urllib.parse.urlsplit(base)
+        dirs = {}
+        for m in re.finditer(r"""href=["']([^"'?#]+/)["']""", html.unescape(text)):
+            u = urllib.parse.urljoin(base, m.group(1))
+            t = urllib.parse.urlsplit(u)
+            v = _VERSION.search(urllib.parse.unquote(t.path.rstrip("/").rsplit("/", 1)[-1]))
+            if v and t.scheme == "https" and t.netloc == here.netloc and t.path.startswith(here.path) \
+                    and t.path != here.path and not _UNSTABLE.search(m.group(1)):
+                dirs[u] = v.group(1)
+        for u in sorted(dirs, key=lambda x: version_key(dirs[x]), reverse=True)[:3]:
+            try:
+                sub, f2 = http_get(u)
+            except CheckError:
+                continue
+            for name, f in _images_in(sub, f2 if f2.startswith("https://") else u).items():
+                found.setdefault(name, f)
+    if not found:
+        raise CheckError("Hinter dem Update-Link wurde keine ISO- oder IMG-Datei gefunden.")
+    return [{"name": f["name"], "url": f["url"], "sha256": f["sha256"], "size": f["size"], "date": None}
+            for f in found.values()]
+
+
+def _neighbour_sum(f):
+    """Prüfsummendatei im selben Verzeichnis suchen."""
+    folder = f["url"].split("?")[0].rsplit("/", 1)[0] + "/"
+    if f["url"].endswith("/download"):
+        return None
+    for name in (f["name"] + ".sha256", "SHA256SUMS", "sha256sum.txt", "SHA256SUMS.txt", f["name"] + ".sha256sum"):
+        try:
+            text, _ = http_get(folder + urllib.parse.quote(name), timeout=15)
+        except CheckError:
+            continue
+        if text.lstrip()[:1] == "<":   # Fehlerseite statt Prüfsummen
+            continue
+        h = parse_sums(text, f["name"]).get(f["name"])
+        if h:
+            return h
+    return None
+
+
+def check_auto_link(p):
+    c = p["check"]
+    rx = re.compile(c["file_regex"])
+    best = None
+    for f in find_images(c["url"]):
+        m = rx.match(f["name"])
+        if not m:
+            continue
+        v = m.groupdict().get("v")
+        if v is not None and (not re.match(r"v?\d", v) or _UNSTABLE.search(v)):
+            continue   # Vorabversionen und zufällige Treffer
+        v = v or f["date"] or "unbekannt"
+        if best is None or version_key(v) > version_key(best[0]):
+            best = (v, f)
+    if not best:
+        raise CheckError("Hinter dem Update-Link liegt keine Datei, die zum eingetragenen Dateinamen passt.")
+    v, f = best
+    if v == "unbekannt":
+        raise CheckError("Weder der Dateiname noch der Server nennt eine Version oder ein Datum.")
+    h = f["sha256"] or _neighbour_sum(f)
+    return _result(p, v, f["name"], f["url"], h, size=f["size"],
+                   note=None if h else "Keine Prüfsumme neben der Datei gefunden.")
+
+
 def check_local(p):
     """Eigenes Image: Stand ist die Änderungszeit der Datei, Prüfsumme wird lokal berechnet."""
     path = Path(p["check"]["path"])
@@ -402,6 +610,7 @@ CHECKERS = {
     "fedora_json": check_fedora_json,
     "github_release": check_github_release,
     "page_regex": check_page_regex,
+    "auto_link": check_auto_link,
 }
 
 

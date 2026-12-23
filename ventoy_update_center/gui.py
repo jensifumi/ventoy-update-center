@@ -1,15 +1,16 @@
 """Grafische Oberfläche (PySide6 / Qt 6)."""
+import html
 import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from . import __version__, core, sources, stick, store, updater
@@ -41,7 +42,7 @@ class Worker(QObject):
             res = self.fn(self, *self.args, **self.kw)
             self.done.emit(res)
         except updater.Cancelled:
-            self.failed.emit("Abgebrochen. Der Stick wurde nicht verändert.")
+            self.failed.emit("Abgebrochen. Die gerade laufende Datei wurde verworfen, bereits Fertiges bleibt.")
         except Exception as e:  # noqa: BLE001
             store.log("fehler", ursache=str(e), details=traceback.format_exc()[-1500:])
             self.failed.emit(str(e))
@@ -121,6 +122,20 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
 
         srow = QHBoxLayout()
+        self.pick_btn = QToolButton()
+        self.pick_btn.setText("Programme auswählen  ")
+        self.pick_btn.setToolTip("Angehakt: kommt auf den Stick. Abgehakt: wird vom Stick entfernt.")
+        self.pick_btn.setPopupMode(QToolButton.InstantPopup)
+        self.pick_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.picker = ProgramPicker(self)
+        self.pick_btn.setMenu(self.picker)
+        srow.addWidget(self.pick_btn)
+        self.buttons["pick"] = self.pick_btn
+        own = QPushButton("Eigenes Projekt hinzufügen …")
+        own.clicked.connect(lambda: self.edit_project())
+        srow.addWidget(own)
+        self.buttons["own"] = own
+        srow.addSpacing(30)
         for text, state in (("Alle auswählen", True), ("Auswahl aufheben", False)):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, st=state: self.set_all_checked(st))
@@ -163,8 +178,10 @@ class MainWindow(QMainWindow):
 
         m = self.menuBar()
         f = m.addMenu("&Datei")
-        self._act(f, "ISO-Auswahl verwalten …", self.show_selection)
+        self._act(f, "Eigenes Projekt hinzufügen …", lambda: self.edit_project())
+        self._act(f, "Eigene ISO-Dateien und Ablageordner …", self.show_selection)
         self._act(f, "ISO manuell hinzufügen …", self.do_manual_import)
+        self._act(f, "Software-Liste als Datei bearbeiten …", self.edit_list_file)
         self._act(f, "Einstellungen …", self.show_settings)
         f.addSeparator()
         self._act(f, "Beenden", self.close)
@@ -475,6 +492,181 @@ class MainWindow(QMainWindow):
             + "\n• ".join(unv) + "\n\nDie Dateien kommen trotzdem nur von der offiziellen Adresse. "
             "Trotzdem herunterladen?") == QMessageBox.Yes
 
+    # ---------- Programme auswählen ----------
+    def edit_list_file(self):
+        path = sources.ensure_user_catalog()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def edit_project(self, pid=None):
+        """Eigenes Projekt anlegen (pid=None) oder ändern."""
+        entry = next((p for p in sources.load_catalog() if p["id"] == pid), None) if pid else None
+        dlg = ProjectDialog(self, entry)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        try:
+            new = sources.save_user_project(*dlg.values(), pid=pid)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Eigenes Projekt", f"Konnte nicht gespeichert werden:\n{e}")
+            return
+        state = store.load_state()   # altes Prüfergebnis gehört zum alten Link
+        state.get("check_results", {}).pop(new, None)
+        store.save_state(state)
+        self.state = state
+        self.log(f"Eigenes Projekt gespeichert: {dlg.values()[0]}.")
+        self.catalog = sources.active_projects(self.cfg)
+        self.refresh_stick()
+        if not pid:
+            on = sources.selected_ids(self.cfg)
+            self.apply_selection(on | {new}, only={new})
+
+    def delete_project(self, pid):
+        p = self.project(pid)
+        if QMessageBox.question(self, "Projekt löschen", f"„{p['name']}“ aus der Liste löschen?\n\n"
+                                "Eine Datei auf dem Stick bleibt dabei liegen. Soll sie auch weg, "
+                                "zuerst den Haken entfernen und übernehmen.") != QMessageBox.Yes:
+            return
+        try:
+            sources.delete_user_project(pid)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Projekt löschen", f"Konnte nicht gespeichert werden:\n{e}")
+            return
+        self.catalog = sources.active_projects(self.cfg)
+        self.refresh_stick()
+        self.log(f"Projekt gelöscht: {p['name']}.")
+
+    def apply_selection(self, wanted, only=None):
+        """Auswahl übernehmen: Angehaktes auf den Stick, Abgehaktes vom Stick.
+        only: nur diese Einträge übertragen (z.B. ein gerade angelegtes Projekt)."""
+        if self.thread and self.thread.isRunning():
+            QMessageBox.information(self, "Bitte warten", "Es läuft bereits eine Aufgabe.")
+            return
+        self.refresh_stick()
+        cat = sources.load_catalog()
+        before = sources.selected_ids(self.cfg, cat)
+        off = [p for p in cat if p["id"] in before and p["id"] not in wanted]
+        if off and not self.root:
+            QMessageBox.warning(self, "Stick fehlt", "Zum Entfernen muss der zugeordnete Ventoy-Stick "
+                                "angeschlossen sein. Es wurde nichts geändert.")
+            return
+        drop = [(p, updater.stick_files(self.root, p, cat)) for p in off]
+        on_stick = updater.scan_stick(self.root, cat) if self.root else self.installed
+        add = [p for p in cat if p["id"] in wanted and p["id"] not in on_stick
+               and (only is None or p["id"] in only)]
+
+        def task(w):
+            res = {}
+            for n, p in enumerate(add, 1):
+                w.prog(f"Prüfe {p['name']}", n, None)
+                res[p["id"]] = sources.check_project(p)
+            return res
+        done = lambda res: QTimer.singleShot(0, lambda: self._selection_checked(wanted, drop, add, res))  # noqa: E731
+        if add:
+            self.run_task(task, done)
+        else:
+            self._selection_checked(wanted, drop, add, {})
+
+    def _save_selection(self, wanted):
+        self.cfg = store.load_config()
+        self.cfg["selected_projects"] = [p["id"] for p in sources.load_catalog() if p["id"] in wanted]
+        store.save_config(self.cfg)
+        self.catalog = sources.active_projects(self.cfg)
+
+    def _selection_checked(self, wanted, drop, add, res):
+        if self.thread:
+            self.thread.quit()
+            self.thread.wait(3000)
+        self.state = store.load_state()
+        self.state.setdefault("check_results", {}).update(res)
+        store.save_state(self.state)
+        ready = [(p, res[p["id"]]) for p in add if res[p["id"]].get("status") == "ok"]
+        manual = [p["name"] for p in add if res[p["id"]].get("status") == "manual"]
+        failed = [f"{p['name']}: {res[p['id']].get('note')}" for p in add if res[p["id"]].get("status") == "error"]
+        files = [(p, rel, size) for p, fs in drop for rel, size in fs]
+        parts = []
+        if ready:
+            lines = [f"• {p['name']} {r['version']}" + (f"  ({stick.human(r['size'])})" if r.get("size") else "")
+                     + ("" if r.get("sha256") else "  [ohne offizielle Prüfsumme]") for p, r in ready]
+            parts.append(("Kommt auf den Stick:\n" if self.root else
+                          "Wird vorgemerkt (Stick nicht angeschlossen):\n") + "\n".join(lines))
+        if files:
+            parts.append("Wird vom Stick GELÖSCHT:\n" + "\n".join(
+                f"• {p['name']}: {rel}  ({stick.human(size)})" for p, rel, size in files))
+        gone = [p["name"] for p, fs in drop if not fs]
+        if gone:
+            parts.append("Wird abgewählt (liegt nicht auf dem Stick):\n• " + "\n• ".join(gone))
+        if manual:
+            parts.append("Nur von Hand möglich (Datei → ISO manuell hinzufügen):\n• " + "\n• ".join(manual))
+        if failed:
+            parts.append("Nicht prüfbar, wird übersprungen:\n• " + "\n• ".join(failed))
+        if not parts:
+            self._save_selection(wanted)
+            self.refresh_stick()
+            self.log("Auswahl gespeichert. Auf dem Stick ist nichts zu ändern.")
+            return
+        box = QMessageBox(QMessageBox.Warning if files else QMessageBox.Question, "Auswahl übernehmen",
+                          "\n\n".join(parts) + "\n\nSo übernehmen?", QMessageBox.Yes | QMessageBox.No, self)
+        box.setDefaultButton(QMessageBox.No if files else QMessageBox.Yes)
+        if box.exec() != QMessageBox.Yes:
+            self.update_view()
+            self.log("Auswahl nicht übernommen, nichts geändert.")
+            return
+        self._save_selection(wanted)
+        if not self.root:
+            self.refresh_stick()
+            self.log("Auswahl gespeichert. Übertragen wird, sobald der Stick angeschlossen ist: "
+                     "„Programme auswählen“ → „Übernehmen“.")
+            return
+        root = self.root
+        self.fill_table()   # neue Zeilen, damit ihr Fortschritt sichtbar ist
+
+        def task(w):
+            ok, bad, removed = [], [], []
+            for p, fs in drop:   # zuerst löschen, das schafft Platz
+                try:
+                    updater.remove_from_stick(root, p, [rel for rel, _ in fs])
+                    if fs:
+                        removed.append(p["name"])
+                        w.message.emit(f"{p['name']}: vom Stick entfernt.")
+                except Exception as e:  # noqa: BLE001
+                    bad.append(f"{p['name']}: {e}")
+                    store.log("fehler", projekt=p["id"], ursache=str(e))
+            o, b = self._transfer(w, root, ready, False)
+            return ok + o, bad + b, removed
+        self.run_task(task, self._selection_done)
+
+    def _selection_done(self, res):
+        ok, bad, removed = res
+        if ok and not bad:
+            self.state = store.load_state()
+            self.state["last_successful_update"] = time.strftime("%Y-%m-%d %H:%M")
+            store.save_state(self.state)
+        self.refresh_stick()
+        msg = f"Auf den Stick übertragen: {len(ok)}.\nVom Stick entfernt: {len(removed)}."
+        if bad:
+            msg += "\n\nNicht durchgeführt:\n" + "\n".join(bad)
+        QMessageBox.information(self, "Auswahl übernommen", msg)
+
+    def _transfer(self, w, root, items, keep):
+        """Herunterladen, prüfen, auf den Stick kopieren. items: [(Projekt, Prüfergebnis)]"""
+        ok, bad = [], []
+        for p, r in items:
+            try:
+                cb = w.rowprog(p["id"], p["name"])
+                f, h, verified = updater.prepare(p, r, cb, w.is_cancelled, allow_unverified=True)
+                updater.install_to_stick(root, p, r["version"], f, h, verified, keep, cb,
+                                         w.is_cancelled, r["url"])
+                if not r.get("local"):  # eigene Dateien niemals löschen, nur Zwischenspeicher
+                    Path(f).unlink(missing_ok=True)
+                    Path(str(f) + ".geprueft").unlink(missing_ok=True)
+                ok.append(p["name"])
+                w.message.emit(f"{p['name']} {r['version']}: auf dem Stick und geprüft.")
+            except updater.Cancelled:
+                raise
+            except Exception as e:  # noqa: BLE001
+                bad.append(f"{p['name']}: {e}")
+                store.log("fehler", projekt=p["id"], ursache=str(e))
+        return ok, bad
+
     # ---------- Herunterladen (nur Zwischenspeicher) ----------
     def do_download_all(self):
         if not self.state.get("check_results"):
@@ -556,24 +748,7 @@ class MainWindow(QMainWindow):
         root, keep = self.root, self.cfg.get("keep_old_versions", False)
 
         def task(w):
-            ok, bad = [], []
-            for p, r, _ in cands:
-                try:
-                    cb = w.rowprog(p["id"], p["name"])
-                    f, h, verified = updater.prepare(p, r, cb, w.is_cancelled, allow_unverified=True)
-                    updater.install_to_stick(root, p, r["version"], f, h, verified, keep, cb,
-                                             w.is_cancelled, r["url"])
-                    if not r.get("local"):  # eigene Dateien niemals löschen, nur Zwischenspeicher
-                        Path(f).unlink(missing_ok=True)
-                        Path(str(f) + ".geprueft").unlink(missing_ok=True)
-                    ok.append(p["name"])
-                    w.message.emit(f"{p['name']} {r['version']}: auf dem Stick und geprüft.")
-                except updater.Cancelled:
-                    raise
-                except Exception as e:  # noqa: BLE001
-                    bad.append(f"{p['name']}: {e}")
-                    store.log("fehler", projekt=p["id"], ursache=str(e))
-            return ok, bad
+            return self._transfer(w, root, [(p, r) for p, r, _ in cands], keep)
         self.run_task(task, self._installed)
 
     def _installed(self, res):
@@ -811,7 +986,7 @@ class MainWindow(QMainWindow):
         self.catalog = sources.active_projects(self.cfg)
         self.refresh_stick()
         new = [p["name"] for p in self.catalog if p["id"] not in before]
-        self.log(f"ISO-Auswahl gespeichert: {len(self.catalog)} Einträge.")
+        self.log("Eigene Dateien gespeichert.")
         if new:
             self.log("Neu: " + ", ".join(new) + ". Prüfe Quellen …")
             self.do_check()
@@ -844,44 +1019,226 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Zeitplan", "Wöchentliche Prüfung konnte nicht umgestellt werden:\n" + err)
 
 
-class SelectionDialog(QDialog):
-    """Welche Images verwaltet werden: Einträge aus der Software-Liste, eigene Dateien, Ablageordner."""
+class ProgramPicker(QMenu):
+    """Ausklappmenü mit allen Programmen zum An- und Abhaken. Geändert wird erst mit „Übernehmen“."""
 
     def __init__(self, main):
         super().__init__(main)
-        self.setWindowTitle("ISO-Auswahl verwalten")
-        self.resize(900, 640)
+        self.main = main
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Suchen …")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        v.addWidget(self.search)
+        self.list = QListWidget()
+        self.list.setFixedSize(QSize(500, 380))
+        self.list.itemChanged.connect(self._changed)
+        self.list.currentItemChanged.connect(lambda *_: self._current())
+        v.addWidget(self.list)
+        v.addWidget(QLabel("Angehakt: kommt auf den Stick. Abgehakt: wird vom Stick entfernt."))
+        r1 = QHBoxLayout()
+        self.new_btn = QPushButton("Eigenes Projekt …")
+        self.new_btn.clicked.connect(lambda: self._then(self.main.edit_project))
+        self.edit_btn = QPushButton("Bearbeiten …")
+        self.edit_btn.clicked.connect(lambda: self._then(self.main.edit_project, self._pid()))
+        self.del_btn = QPushButton("Aus Liste löschen")
+        self.del_btn.clicked.connect(lambda: self._then(self.main.delete_project, self._pid()))
+        for b in (self.new_btn, self.edit_btn, self.del_btn):
+            r1.addWidget(b)
+        v.addLayout(r1)
+        self.apply_btn = QPushButton("Übernehmen")
+        self.apply_btn.clicked.connect(lambda: self._then(self.main.apply_selection, self.checked()))
+        v.addWidget(self.apply_btn)
+        act = QWidgetAction(self)
+        act.setDefaultWidget(w)
+        self.addAction(act)
+        self.aboutToShow.connect(self.reload)
+
+    def _then(self, fn, *args):
+        """Erst das Menü schließen, dann das nächste Fenster öffnen."""
+        self.close()
+        QTimer.singleShot(0, lambda: fn(*args))
+
+    def reload(self):
+        cat = sources.load_catalog()
+        self.start = sources.selected_ids(self.main.cfg, cat)
+        have = updater.scan_stick(self.main.root, cat) if self.main.root else self.main.installed
+        self.list.blockSignals(True)
+        self.list.clear()
+        self.user = set()
+        for p in sorted(cat, key=lambda x: x["name"].lower()):
+            inst = have.get(p["id"])
+            text = p["name"] + (" (eigenes Projekt)" if p.get("user_entry") else "")
+            text += f", auf dem Stick: {inst['version']}" if inst else ""
+            it = QListWidgetItem(text)
+            it.setData(Qt.UserRole, p["id"])
+            it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if p["id"] in self.start else Qt.Unchecked)
+            it.setToolTip(f"Ordner: /ISO/{p['folder']}\n{p['homepage']}")
+            if p.get("user_entry"):
+                self.user.add(p["id"])
+            self.list.addItem(it)
+        self.list.blockSignals(False)
+        self.search.clear()
+        self._filter("")
+        self._changed()
+        self._current()
+
+    def _filter(self, text):
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            it.setHidden(text.strip().lower() not in it.text().lower())
+
+    def checked(self):
+        items = (self.list.item(i) for i in range(self.list.count()))
+        return {it.data(Qt.UserRole) for it in items if it.checkState() == Qt.Checked}
+
+    def _pid(self):
+        it = self.list.currentItem()
+        return it.data(Qt.UserRole) if it else None
+
+    def _current(self):
+        mine = self._pid() in self.user
+        for b in (self.edit_btn, self.del_btn):
+            b.setEnabled(mine)
+            b.setToolTip("" if mine else "Geht nur bei eigenen Projekten. Zuerst eines in der Liste anklicken.")
+
+    def _changed(self, *_):
+        n = len(self.checked() ^ self.start)
+        self.apply_btn.setText(f"Übernehmen ({n} geändert)" if n else "Übernehmen")
+
+
+class ProjectDialog(QDialog):
+    """Eigenes Projekt eintragen: Name, Update-Link, Datei, Ordner. „Link prüfen“ sucht die Dateien."""
+
+    def __init__(self, main, entry=None):
+        super().__init__(main)
+        self.setWindowTitle("Eigenes Projekt bearbeiten" if entry else "Eigenes Projekt hinzufügen")
+        self.resize(760, 220)
+        self.thread = None
+        self.names = {}
+        form = QFormLayout(self)
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("z.B. Tails")
+        self.link = QLineEdit()
+        self.link.setPlaceholderText("https://…  (Download-Seite, Verzeichnis, GitHub-Projekt oder direkte ISO-Adresse)")
+        self.probe_btn = QPushButton("Link prüfen")
+        self.probe_btn.setAutoDefault(False)
+        self.probe_btn.clicked.connect(self.probe)
+        row = QHBoxLayout()
+        row.addWidget(self.link, 1)
+        row.addWidget(self.probe_btn)
+        self.pattern = QComboBox()
+        self.pattern.setEditable(True)
+        self.pattern.lineEdit().setPlaceholderText("Zuerst „Link prüfen“ oder selbst eintragen, z.B. tails-amd64-*.iso")
+        self.folder = QComboBox()
+        self.folder.setEditable(True)
+        self.folder.addItems(stick.FOLDERS + [sources.OWN_FOLDER])
+        self.folder.setCurrentText("Linux")
+        self.info = QLabel("Trag die Adresse ein, unter der neue Versionen erscheinen, und klick auf „Link prüfen“. "
+                           "Im Dateinamen steht * für die Versionsnummer.")
+        self.info.setWordWrap(True)
+        form.addRow("Name:", self.name)
+        form.addRow("Update-Link:", row)
+        form.addRow("Datei:", self.pattern)
+        form.addRow("Ordner auf dem Stick:", self.folder)
+        form.addRow(self.info)
+        self.bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        self.bb.button(QDialogButtonBox.Save).setText("Speichern")
+        self.bb.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        self.bb.accepted.connect(self.accept)
+        self.bb.rejected.connect(self.reject)
+        form.addRow(self.bb)
+        if entry:
+            self.name.setText(entry["name"])
+            self.link.setText(entry["check"].get("url") or entry.get("homepage", ""))
+            self.pattern.setEditText(entry.get("pattern", ""))
+            self.folder.setCurrentText(entry["folder"])
+
+    def values(self):
+        return (self.name.text().strip(), self.folder.currentText(), self.link.text().strip(),
+                self.pattern.currentText().strip())
+
+    def _busy(self, on):
+        self.probe_btn.setEnabled(not on)
+        self.bb.setEnabled(not on)
+        self.probe_btn.setText("Prüfe …" if on else "Link prüfen")
+
+    def probe(self):
+        link = self.link.text().strip()
+        self._busy(True)
+        self.thread = QThread()
+        self.worker = Worker(lambda _w: sources.find_images(link))
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.done.connect(self._found)
+        self.worker.failed.connect(self._not_found)
+        self.worker.done.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.thread.start()
+
+    def _found(self, files):
+        self._busy(False)
+        files = sorted(files, key=lambda f: sources.version_key(f["name"]), reverse=True)
+        pats = {}
+        for f in files:
+            pats.setdefault(sources.pattern_from_name(f["name"]), f)
+        old = self.pattern.currentText().strip()
+        self.pattern.clear()
+        self.pattern.addItems(list(pats))
+        if old in pats:
+            self.pattern.setCurrentText(old)
+        self.info.setText(f"<span style='color:#2e7d32'>Gefunden: {len(files)} Datei(en)</span>, zum Beispiel "
+                          f"{html.escape(files[0]['name'])}."
+                          + (" Wähl bei „Datei“ die richtige aus." if len(pats) > 1 else ""))
+
+    def _not_found(self, msg):
+        self._busy(False)
+        self.info.setText(f"<span style='color:#c62828'>{html.escape(msg)}</span>")
+
+    def reject(self):
+        if self.thread and self.thread.isRunning():
+            return   # Prüfung läuft noch, endet spätestens mit der Zeitüberschreitung
+        super().reject()
+
+    def accept(self):
+        name, _folder, link, pattern = self.values()
+        problem = None
+        if not name:
+            problem = "Bitte einen Namen eintragen."
+        elif link and not link.startswith("https://"):
+            problem = "Der Update-Link muss mit https:// beginnen."
+        elif link and not pattern:
+            problem = "Bitte zuerst auf „Link prüfen“ klicken und die Datei auswählen."
+        elif pattern and not pattern.lower().endswith((".iso", ".img")):
+            problem = "Der Dateiname muss auf .iso oder .img enden."
+        elif pattern and not pattern.rsplit(".", 1)[0].strip("*. "):
+            problem = "Der Dateiname ist zu allgemein. Beispiel: tails-amd64-*.iso"
+        elif "/" in pattern:
+            problem = "Bei „Datei“ nur den Dateinamen eintragen, keinen Pfad."
+        if problem:
+            QMessageBox.warning(self, "Eigenes Projekt", problem)
+            return
+        super().accept()
+
+
+class SelectionDialog(QDialog):
+    """Eigene ISO-Dateien vom Rechner und der Ablageordner."""
+
+    def __init__(self, main):
+        super().__init__(main)
+        self.setWindowTitle("Eigene ISO-Dateien und Ablageordner")
+        self.resize(900, 520)
         self.setAcceptDrops(True)
         cfg = store.load_config()
         self.cfg = cfg
-        sel = cfg.get("selected_projects")
-        self.selected = list(sel) if sel is not None else [p["id"] for p in sources.load_catalog()]
         self.own = [dict(o) for o in cfg.get("own_images", [])]
         self.drop = str(sources.drop_folder(cfg))
         v = QVBoxLayout(self)
 
-        g1 = QGroupBox("Aus der Software-Liste hinzufügen")
-        l1 = QVBoxLayout(g1)
-        r1 = QHBoxLayout()
-        self.combo = QComboBox()
-        self.combo.setMinimumWidth(420)
-        add = QPushButton("Hinzufügen")
-        add.clicked.connect(self.add_from_list)
-        r1.addWidget(self.combo, 1)
-        r1.addWidget(add)
-        l1.addLayout(r1)
-        r2 = QHBoxLayout()
-        for text, fn in (("Neuen Eintrag in die Liste …", self.new_entry),
-                         ("Liste als Datei bearbeiten …", self.edit_list_file),
-                         ("Liste neu laden", self.reload)):
-            b = QPushButton(text)
-            b.clicked.connect(fn)
-            r2.addWidget(b)
-        r2.addStretch(1)
-        l1.addLayout(r2)
-        v.addWidget(g1)
-
-        g2 = QGroupBox("Verwendete Images (ISO-Dateien können hierher gezogen werden)")
+        g2 = QGroupBox("Eigene Dateien (ISO-Dateien können hierher gezogen werden)")
         l2 = QVBoxLayout(g2)
         self.list = QListWidget()
         self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -919,30 +1276,11 @@ class SelectionDialog(QDialog):
         bb.accepted.connect(self.save)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
-        self.reload()
-
-    # Anzeige
-    def reload(self):
-        self.catalog = sources.load_catalog()
-        if sources.USER_CATALOG_ERROR:
-            QMessageBox.warning(self, "Software-Liste", sources.USER_CATALOG_ERROR)
-        ids = {p["id"] for p in self.catalog}
-        self.selected = [i for i in self.selected if i in ids]
         self.fill()
 
+    # Anzeige
     def fill(self):
-        self.combo.clear()
-        for p in self.catalog:
-            if p["id"] not in self.selected:
-                mark = "  (eigener Eintrag)" if p.get("user_entry") else ""
-                self.combo.addItem(f"{p['name']}  →  /ISO/{p['folder']}{mark}", p["id"])
-        if not self.combo.count():
-            self.combo.addItem("(alle Einträge der Liste sind bereits ausgewählt)", None)
         self.list.clear()
-        for p in self.catalog:
-            if p["id"] in self.selected:
-                self._item(f"{p['name']}  →  /ISO/{p['folder']}", ("liste", p["id"]),
-                           p.get("homepage", ""))
         for o in self.own:
             pr = sources.own_project(o["path"], o.get("name"), o.get("folder"))
             miss = "" if Path(pr["check"]["path"]).is_file() else "  [Datei fehlt]"
@@ -961,61 +1299,6 @@ class SelectionDialog(QDialog):
         it.setToolTip(tip)
         self.list.addItem(it)
         return it
-
-    # Software-Liste
-    def add_from_list(self):
-        pid = self.combo.currentData()
-        if pid and pid not in self.selected:
-            self.selected.append(pid)
-            self.fill()
-
-    def new_entry(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Neuer Eintrag in der Software-Liste")
-        form = QFormLayout(dlg)
-        name = QLineEdit()
-        name.setPlaceholderText("z.B. Clonezilla Live")
-        folder = QComboBox()
-        folder.setEditable(True)
-        folder.addItems(stick.FOLDERS + [sources.OWN_FOLDER])
-        home = QLineEdit()
-        home.setPlaceholderText("https://… (offizielle Download-Seite)")
-        pattern = QLineEdit()
-        pattern.setPlaceholderText("z.B. clonezilla-live-*-amd64.iso  (* steht für die Version)")
-        form.addRow("Name:", name)
-        form.addRow("Ordner auf dem Stick:", folder)
-        form.addRow("Offizielle Seite:", home)
-        form.addRow("Dateiname:", pattern)
-        info = QLabel("Der Eintrag zeigt Link und Status. Automatische Versionsprüfung lässt sich später "
-                      "in der Datei ergänzen (Anleitung, Abschnitt 7).")
-        info.setWordWrap(True)
-        form.addRow(info)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(dlg.accept)
-        bb.rejected.connect(dlg.reject)
-        form.addRow(bb)
-        if dlg.exec() != QDialog.Accepted:
-            return
-        if not name.text().strip():
-            QMessageBox.warning(self, "Eintrag", "Bitte einen Namen angeben.")
-            return
-        if home.text().strip() and not home.text().strip().startswith("https://"):
-            QMessageBox.warning(self, "Eintrag", "Die Adresse muss mit https:// beginnen.")
-            return
-        try:
-            pid = sources.add_catalog_entry(name.text(), folder.currentText(), home.text(), pattern.text())
-        except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Eintrag", f"Konnte nicht gespeichert werden:\n{e}")
-            return
-        self.selected.append(pid)
-        self.reload()
-
-    def edit_list_file(self):
-        path = sources.ensure_user_catalog()
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-        QMessageBox.information(self, "Software-Liste",
-                                f"Die Datei {path} wird im Editor geöffnet.\n\n"
-                                "Nach dem Speichern hier auf „Liste neu laden“ klicken.")
 
     # Eigene Dateien
     def _ask_folder(self, n):
@@ -1057,9 +1340,7 @@ class SelectionDialog(QDialog):
         blocked = 0
         for it in self.list.selectedItems():
             kind, key = it.data(Qt.UserRole)
-            if kind == "liste":
-                self.selected = [i for i in self.selected if i != key]
-            elif kind == "pfad":
+            if kind == "pfad":
                 self.own = [o for o in self.own if o["path"] != key]
             else:
                 blocked += 1
@@ -1081,9 +1362,7 @@ class SelectionDialog(QDialog):
             self.fill()
 
     def save(self):
-        order = [p["id"] for p in self.catalog]
         self.cfg = store.load_config()
-        self.cfg["selected_projects"] = [i for i in order if i in self.selected]
         self.cfg["own_images"] = self.own
         self.cfg["drop_folder"] = self.drop
         store.save_config(self.cfg)
