@@ -1,0 +1,12 @@
+name: Quellen prüfen
+on:
+  push:
+    branches: [quellen-test]
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 pruefe.py

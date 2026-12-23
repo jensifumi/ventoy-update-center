@@ -446,7 +446,7 @@ def _file_of(url):
 def _json_hashes(node, out):
     """Prüfsummen aus JSON: Objekte, die eine Datei und daneben einen sha256-Wert nennen (z.B. Tails)."""
     if isinstance(node, dict):
-        h = node.get("sha256")
+        h = node.get("sha256") or node.get("sha_sum") or node.get("sha256sum")
         if isinstance(h, str) and HEX64.match(h):
             for v in node.values():
                 if isinstance(v, str) and v.lower().endswith((".iso", ".img")):
@@ -507,7 +507,7 @@ def find_images(link):
                 d = str(a.get("digest") or "")
                 h = d[7:].lower() if d.startswith("sha256:") and HEX64.match(d[7:]) else sums.get(a["name"])
                 out.append({"name": a["name"], "url": a["browser_download_url"], "sha256": h,
-                            "size": a.get("size"), "date": None})
+                            "size": a.get("size"), "date": str(rel.get("published_at") or "")[:10] or None})
         if not out:
             raise CheckError("Im neuesten GitHub-Release gibt es keine ISO- oder IMG-Datei.")
         return out
@@ -553,7 +553,8 @@ def _neighbour_sum(f):
     folder = f["url"].split("?")[0].rsplit("/", 1)[0] + "/"
     if f["url"].endswith("/download"):
         return None
-    for name in (f["name"] + ".sha256", "SHA256SUMS", "sha256sum.txt", "SHA256SUMS.txt", f["name"] + ".sha256sum"):
+    for name in (f["name"] + ".sha256", "SHA256SUMS", "sha256sum.txt", "SHA256SUMS.txt", f["name"] + ".sha256sum",
+                 f["name"] + "-CHECKSUM", "CHECKSUM", "sha256sums.txt", f["name"] + ".sha256.txt"):
         try:
             text, _ = http_get(folder + urllib.parse.quote(name), timeout=15)
         except CheckError:
