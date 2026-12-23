@@ -4,26 +4,22 @@ Ein kleines Programm mit deutscher Oberfläche, das den Ventoy-Stick einrichtet 
 
 ## 1. Installation
 
-### Auf CachyOS (empfohlen): über die eigene Paketquelle
+### Auf CachyOS: mit dem Package Installer (empfohlen)
 
-1. Auf der Projektseite `https://jensifumi.github.io/ventoy-update-center/` die Datei `einrichten.sh` herunterladen.
-2. Rechtsklick → **Eigenschaften → Berechtigungen → „Ist ausführbar“**, dann Rechtsklick → **In Konsole ausführen**.
-3. Das Skript prüft den Signierschlüssel, trägt die Paketquelle in `/etc/pacman.conf` ein (Sicherung: `/etc/pacman.conf.vor-ventoy-update-center`), entfernt eine alte Installation aus `install.sh` (Einstellungen, Verlauf und Stick bleiben) und installiert das Paket. Dabei wird auch das übrige System aktualisiert.
-4. „Ventoy Update Center“ steht danach im Anwendungsmenü.
+1. Package Installer öffnen. Fehlt links der Punkt **AppImage**, ihn in den **Einstellungen** bei den Quellen einschalten.
+2. Links **AppImage**, dann oben **Von GitHub …**.
+3. `https://github.com/jensifumi/ventoy-update-center` eintragen und bestätigen.
+4. „Ventoy Update Center“ steht danach in der Liste und im Anwendungsmenü.
 
-Ab jetzt erscheint jede neue Version wie jedes andere Update im Paketinstaller bzw. bei `sudo pacman -Syu`. Das Paket enthält das AppImage (`/opt/ventoy-update-center/`), einen Starter `/usr/bin/ventoy-update-center`, Menüeintrag und Symbol. Pakete und Paketliste sind signiert. Ein verändertes Paket lehnt pacman ab.
+Updates: Bei jeder neuen Version bietet der Package Installer ein Update an. **Nach Aktualisierungen suchen** prüft sofort. Entfernen geht dort ebenfalls, Einstellungen, Verlauf und Stick bleiben.
 
-Entfernen: `sudo pacman -R ventoy-update-center`. Die Paketquelle bleibt eingetragen, bis du den Abschnitt `[ventoy-update-center]` aus `/etc/pacman.conf` löschst.
+Wer vorher `install.sh` benutzt hat, führt zuerst einmal `uninstall.sh` aus, sonst ist das Programm doppelt im Menü. Einstellungen und Verlauf bleiben dabei erhalten.
 
-### Ohne Paketquelle (alter Weg)
+## 1a. Andere Rechner
 
-`install.sh` im Ordner `ventoy-update-center` ausführen. Installiert in den Benutzerordner, ohne automatische Updates. Nicht zusammen mit dem Paket verwenden.
+Das AppImage ist eine einzelne Datei, die alles mitbringt (Python und Qt).
 
-## 1a. AppImage (für andere Rechner)
-
-`Ventoy-Update-Center-<Version>-x86_64.AppImage` ist eine einzelne Datei, die alles mitbringt (Python und Qt). Auf dem Zielrechner muss nichts installiert werden.
-
-1. Datei an einen festen Ort legen, z.B. `~/Programme`.
+1. Unter `https://github.com/jensifumi/ventoy-update-center/releases/latest` die Datei `Ventoy-Update-Center-<Version>-x86_64.AppImage` herunterladen und an einen festen Ort legen, z.B. `~/Programme`.
 2. Rechtsklick → **Eigenschaften → Berechtigungen → „Ist ausführbar“** anhaken.
 3. Doppelklick startet das Programm.
 
@@ -38,9 +34,9 @@ Hinweise:
 
 - Einstellungen, Verlauf und Stick-Zuordnung liegen auf jedem Rechner im eigenen Benutzerordner. Auf einem neuen Rechner einmal **Stick → Vorhandenen Ventoy-Stick zuordnen**.
 - Die wöchentliche Prüfung merkt sich, wo das AppImage liegt. Nach dem Verschieben der Datei in den Einstellungen den Haken einmal aus- und wieder einschalten.
-- Einen Eintrag im Anwendungsmenü legt das AppImage nicht selbst an.
+- Einen Eintrag im Anwendungsmenü legt das AppImage nicht selbst an, das macht der Package Installer.
 - Das Aussehen ist der neutrale Qt-Stil, nicht exakt das KDE-Design.
-- Die Datei ist nicht signiert. Wer sie weitergibt, kann die Prüfsumme in `…AppImage.sha256` mitgeben. Prüfen mit `sha256sum -c Ventoy-Update-Center-…AppImage.sha256`.
+- Die Datei ist nicht signiert. Neben jedem AppImage liegt die Prüfsumme (`….AppImage.sha256`). Prüfen mit `sha256sum -c`. Der Package Installer vergleicht die Prüfsumme von GitHub selbst.
 
 ## 2. Startseite
 
@@ -154,9 +150,7 @@ Nur offizielle Projektseiten, offizielle Spiegel oder Release-Seiten eintragen, 
 
 ## 7a. Neue Version veröffentlichen
 
-Der Quellcode liegt auf GitHub im Repository `ventoy-update-center`. Jede Änderung, die dort auf `main` landet, baut automatisch (Reiter **Actions**, ca. 5 Minuten): AppImage, signiertes Paket, aktualisierte Projektseite. Die Versionsnummer zählt dabei selbst hoch (z.B. `1.2.0.r14`). Größere Sprünge: `__version__` in `ventoy_update_center/__init__.py` ändern.
-
-Der private Signierschlüssel liegt nur als Geheimnis `PAKET_SIGNIERSCHLUESSEL` bei GitHub (und in deiner Sicherung). Geht er verloren, muss ein neuer erzeugt und auf jedem Rechner neu eingerichtet werden.
+Der Quellcode liegt auf GitHub im Repository `jensifumi/ventoy-update-center`. Jede Änderung, die dort auf `main` landet, baut automatisch ein neues AppImage (Reiter **Actions**, wenige Minuten) und legt es unter **Releases** ab. Die letzte Stelle der Versionsnummer zählt dabei selbst hoch (z.B. `1.2.5`). Für größere Sprünge die ersten beiden Stellen von `__version__` in `ventoy_update_center/__init__.py` ändern.
 
 ## 8. Fehlerbehebung
 
@@ -172,8 +166,7 @@ Der private Signierschlüssel liegt nur als Geheimnis `PAKET_SIGNIERSCHLUESSEL` 
 | Keine Benachrichtigung | Einstellungen öffnen, Haken bei wöchentlicher Prüfung neu setzen. Status: `systemctl --user status ventoy-update-center.timer` |
 | Eigene Datei: Status „Fehler“ | Datei wurde verschoben oder gelöscht. In der ISO-Auswahl entfernen und neu hinzufügen |
 | Hinweis „catalog.local.json ist nicht lesbar“ | Tippfehler in der Datei (z.B. fehlendes Komma). Die Datei wird so lange ignoriert. Korrigieren, dann „Liste neu laden“ |
-| pacman: „signature … is invalid“ oder „unknown trust“ | Schlüssel fehlt oder Paket beschädigt. `einrichten.sh` erneut ausführen. Bleibt der Fehler: nicht installieren, Reiter Actions bei GitHub prüfen |
-| Kein Update angeboten | `sudo pacman -Syu` ausführen. Bei GitHub im Reiter Actions prüfen, ob der letzte Bau grün ist |
+| Kein Update angeboten | Im Package Installer unter **AppImage** auf „Nach Aktualisierungen suchen“ klicken. Bei GitHub im Reiter Actions prüfen, ob der letzte Bau grün ist |
 | Download abgebrochen | Wird beim nächsten Versuch fortgesetzt (Datei `.part` im Zwischenspeicher) |
 
 Dateien des Programms:

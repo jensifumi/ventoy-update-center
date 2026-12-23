@@ -1,0 +1,62 @@
+# Bei jeder Änderung auf "main": AppImage bauen und als Release zum Herunterladen anbieten.
+name: AppImage bauen und veröffentlichen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # alle Commits, für die fortlaufende Versionsnummer
+
+      # Nur Zahlen und Punkte: Der CachyOS Package Installer kann sonst nicht erkennen, was neuer ist.
+      - name: Versionsnummer festlegen
+        run: |
+          base="$(sed -n 's/^__version__ = "\([0-9]*\.[0-9]*\).*"/\1/p' ventoy_update_center/__init__.py)"
+          [ -n "$base" ]
+          ver="${base}.$(git rev-list --count HEAD)"
+          echo "__version__ = \"$ver\"" > ventoy_update_center/__init__.py
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+          echo "Version: $ver"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Werkzeuge installieren
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q squashfs-tools libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-xkb1 libxcb-shape0 libxcb-randr0 libxcb-sync1 libxcb-xfixes0 libxcb-util1 \
+            libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libgl1 libegl1 libopengl0 libgbm1 libdrm2 \
+            libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0t64 libgssapi-krb5-2 \
+            libwayland-client0 libwayland-cursor0 libwayland-egl1
+          python -m pip install -q pyinstaller PySide6-Essentials
+
+      - name: AppImage bauen
+        run: bash packaging/build-appimage.sh out
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n\n%s\n' "$(git log -1 --format=%B)" \
+            "Installation: siehe README. Braucht ein 64-Bit-Linux mit glibc 2.38 oder neuer." > notizen.md
+          gh release create "v$VERSION" out/*.AppImage out/*.AppImage.sha256 \
+            --target "$GITHUB_SHA" --title "Ventoy Update Center $VERSION" --notes-file notizen.md --latest

@@ -4,8 +4,8 @@ Programm mit deutscher Oberfläche, das einen Ventoy-Multiboot-Stick einrichtet 
 
 ## Installation
 
-- **CachyOS / Arch:** `einrichten.sh` von der Projektseite (GitHub Pages dieses Repositorys) herunterladen und einmal ausführen. Updates kommen danach über pacman.
-- **Andere Distributionen:** AppImage von der Projektseite (glibc 2.38 oder neuer).
+- **CachyOS:** Package Installer öffnen, links **AppImage**, dann **Von GitHub …** und `https://github.com/jensifumi/ventoy-update-center` eintragen. Neue Versionen zeigt der Package Installer danach selbst an.
+- **Andere Distributionen:** AppImage unter [Releases](https://github.com/jensifumi/ventoy-update-center/releases/latest) herunterladen, ausführbar machen, starten (64 Bit, glibc 2.38 oder neuer).
 
 ## Haftung
 
@@ -13,9 +13,7 @@ Das Programm kann USB-Sticks löschen (nur in der Ersteinrichtung und nach mehrf
 
 ## Wie Updates entstehen
 
-Jede Änderung auf `main` startet `.github/workflows/paket.yml`: AppImage bauen (`packaging/build-appimage.sh`), pacman-Paket bauen und signieren (`packaging/arch/build-repo.sh`), Paketquelle auf GitHub Pages veröffentlichen. Die Versionsnummer ist `__version__` aus `ventoy_update_center/__init__.py` plus `.r<Anzahl Commits>`, steigt also mit jeder Änderung.
-
-Benötigtes Geheimnis: `PAKET_SIGNIERSCHLUESSEL` (privater GPG-Schlüssel, ASCII-Format).
+Jede Änderung auf `main` startet `.github/workflows/appimage.yml`: AppImage bauen (`packaging/build-appimage.sh`) und als Release veröffentlichen. Die Versionsnummer besteht aus den ersten beiden Stellen von `__version__` in `ventoy_update_center/__init__.py` und der Anzahl der Commits (z.B. `1.2.5`), steigt also mit jeder Änderung.
 
 ## Lizenz
 

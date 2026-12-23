@@ -1,7 +1,7 @@
 # Fremde Bestandteile
 
 Der Quellcode des Ventoy Update Centers steht unter der MIT-Lizenz (Datei `LICENSE`).
-Das fertige AppImage, auch das im pacman-Paket, enthält zusätzlich fremde Software unter eigenen Lizenzen:
+Das fertige AppImage enthält zusätzlich fremde Software unter eigenen Lizenzen:
 
 | Bestandteil | Lizenz | Quelle |
 |---|---|---|
