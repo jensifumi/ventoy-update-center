@@ -273,13 +273,13 @@
       "name": "Hiren's BootCD PE",
       "folder": "Rettung",
       "homepage": "https://www.hirensbootcd.org/download/",
-      "filename_regex": "^HBCD_PE_x64-v(?P<v>[0-9.]+)\\.iso$",
+      "filename_regex": "^HBCD_PE_x64[-_]v(?P<v>[0-9.]+)\\.iso$",
       "check": {
         "type": "page_regex",
         "url": "https://www.hirensbootcd.org/download/",
-        "version_regex": "BootCD PE x64 \\(v(?P<v>[0-9.]+)\\)",
-        "sha256_regex": "(?s)ISO SHA-256.{0,400}?(?P<h>[0-9a-fA-F]{64})",
-        "download_url": "https://www.hirensbootcd.org/files/HBCD_PE_x64.iso",
+        "version_regex": "HBCD_PE_x64_v(?P<v>[0-9]+(?:\\.[0-9]+)+)\\.iso",
+        "sha256_regex": "id=\"sha256\"[^>]*>\\s*(?P<h>[0-9a-fA-F]{64})",
+        "download_url": "https://www.hirensbootcd.org/files/HBCD_PE_x64_v{v}.iso",
         "target_name": "HBCD_PE_x64-v{v}.iso"
       },
       "secure_boot": {
@@ -295,8 +295,8 @@
       "filename_regex": "^memtest86-(?P<v>[0-9.]+)-usb\\.img$",
       "check": {
         "type": "page_regex",
-        "url": "https://www.memtest86.com/download.htm",
-        "version_regex": "(?P<v>[0-9]+\\.[0-9]+) Build",
+        "url": "https://www.memtest86.com/whats-new.html",
+        "version_regex": "Version (?P<v>[0-9]+\\.[0-9]+) \\(Build",
         "download_url": "https://www.memtest86.com/downloads/memtest86-usb.zip",
         "archive": "zip",
         "member_regex": "\\.img$",
@@ -327,6 +327,685 @@
       "secure_boot": {
         "native": "teilweise",
         "note": "Ab v9.00 signiert, aber nicht von Microsoft. Startet über die Secure-Boot-Umgehung von Ventoy."
+      }
+    },
+    {
+      "id": "arch",
+      "name": "Arch Linux",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://archlinux.org/download/",
+      "filename_regex": "^archlinux-(?P<v>[0-9]{4}\\.[0-9.]+)-x86_64\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://geo.mirror.pkgbuild.com/iso/latest/sha256sums.txt",
+        "file_regex": "^archlinux-(?P<v>[0-9]{4}\\.[0-9.]+)-x86_64\\.iso$",
+        "download_url": "https://geo.mirror.pkgbuild.com/iso/latest/{file}"
+      },
+      "secure_boot": {
+        "native": "nein",
+        "note": "Nicht signiert. Startet über die Secure-Boot-Umgehung von Ventoy."
+      }
+    },
+    {
+      "id": "endeavouros",
+      "name": "EndeavourOS",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://endeavouros.com/",
+      "filename_regex": "^EndeavourOS_.*?(?P<v>[0-9]{4}\\.[0-9]{2}\\.[0-9]{2})\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://mirror.alpix.eu/endeavouros/iso/",
+        "file_regex": "^EndeavourOS_.*?(?P<v>[0-9]{4}\\.[0-9]{2}\\.[0-9]{2})\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "manjaro",
+      "name": "Manjaro KDE",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://manjaro.org/products/download/x86",
+      "filename_regex": "^manjaro-kde-(?P<v>[0-9.]+-[0-9]+)-linux[0-9]+\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://manjaro.org/products/download/x86",
+        "file_regex": "^manjaro-kde-(?P<v>[0-9.]+-[0-9]+)-linux[0-9]+\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "tumbleweed",
+      "name": "openSUSE Tumbleweed",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://get.opensuse.org/tumbleweed/",
+      "filename_regex": "^openSUSE-Tumbleweed-DVD-x86_64-Snapshot(?P<v>[0-9]+)-Media\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Current.iso.sha256",
+        "file_regex": "^openSUSE-Tumbleweed-DVD-x86_64-Snapshot(?P<v>[0-9]+)-Media\\.iso$",
+        "download_url": "https://download.opensuse.org/tumbleweed/iso/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "popos",
+      "name": "Pop!_OS",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://system76.com/pop/",
+      "filename_regex": "^pop-os_(?P<v>[0-9.]+_amd64_generic_[0-9]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://api.pop-os.org/builds/24.04/generic",
+        "file_regex": "^pop-os_(?P<v>[0-9.]+_amd64_generic_[0-9]+)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "mxlinux",
+      "name": "MX Linux (Xfce)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://mxlinux.org/download-links/",
+      "filename_regex": "^MX-(?P<v>[0-9.]+)_(?:Xfce_)?x64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://sourceforge.net/projects/mx-linux/files/Final/Xfce/",
+        "file_regex": "^MX-(?P<v>[0-9.]+)_(?:Xfce_)?x64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "kubuntu",
+      "name": "Kubuntu (LTS)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://kubuntu.org/getkubuntu/",
+      "filename_regex": "^kubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://cdimage.ubuntu.com/kubuntu/releases/",
+        "dir_regex": "href=\"(?P<v>[0-9][02468]\\.04(?:\\.[0-9]+)*)/\"",
+        "sums_url": "https://cdimage.ubuntu.com/kubuntu/releases/{dir}/release/SHA256SUMS",
+        "file_regex": "^kubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+        "download_url": "https://cdimage.ubuntu.com/kubuntu/releases/{dir}/release/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "xubuntu",
+      "name": "Xubuntu (LTS)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://xubuntu.org/download/",
+      "filename_regex": "^xubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://cdimage.ubuntu.com/xubuntu/releases/",
+        "dir_regex": "href=\"(?P<v>[0-9][02468]\\.04(?:\\.[0-9]+)*)/\"",
+        "sums_url": "https://cdimage.ubuntu.com/xubuntu/releases/{dir}/release/SHA256SUMS",
+        "file_regex": "^xubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+        "download_url": "https://cdimage.ubuntu.com/xubuntu/releases/{dir}/release/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "lubuntu",
+      "name": "Lubuntu (LTS)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://lubuntu.me/downloads/",
+      "filename_regex": "^lubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://cdimage.ubuntu.com/lubuntu/releases/",
+        "dir_regex": "href=\"(?P<v>[0-9][02468]\\.04(?:\\.[0-9]+)*)/\"",
+        "sums_url": "https://cdimage.ubuntu.com/lubuntu/releases/{dir}/release/SHA256SUMS",
+        "file_regex": "^lubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+        "download_url": "https://cdimage.ubuntu.com/lubuntu/releases/{dir}/release/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "ubuntu-mate",
+      "name": "Ubuntu MATE (LTS)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://ubuntu-mate.org/download/",
+      "filename_regex": "^ubuntu-mate-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://cdimage.ubuntu.com/ubuntu-mate/releases/",
+        "dir_regex": "href=\"(?P<v>[0-9][02468]\\.04(?:\\.[0-9]+)*)/\"",
+        "sums_url": "https://cdimage.ubuntu.com/ubuntu-mate/releases/{dir}/release/SHA256SUMS",
+        "file_regex": "^ubuntu-mate-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-desktop-amd64\\.iso$",
+        "download_url": "https://cdimage.ubuntu.com/ubuntu-mate/releases/{dir}/release/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "ubuntu-server",
+      "name": "Ubuntu Server (LTS)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://ubuntu.com/download/server",
+      "filename_regex": "^ubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-live-server-amd64\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://releases.ubuntu.com/",
+        "dir_regex": "href=\"(?P<v>[0-9][02468]\\.04(?:\\.[0-9]+)*)/\"",
+        "sums_url": "https://releases.ubuntu.com/{dir}/SHA256SUMS",
+        "file_regex": "^ubuntu-(?P<v>[0-9]+\\.04(?:\\.[0-9]+)*)-live-server-amd64\\.iso$",
+        "download_url": "https://releases.ubuntu.com/{dir}/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "debian-netinst",
+      "name": "Debian Netinst (klein, braucht Internet)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://www.debian.org/distrib/netinst",
+      "filename_regex": "^debian-(?P<v>[0-9][0-9.]*)-amd64-netinst\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA256SUMS",
+        "file_regex": "^debian-(?P<v>[0-9][0-9.]*)-amd64-netinst\\.iso$",
+        "download_url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "debian-live-kde",
+      "name": "Debian Live KDE",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://www.debian.org/CD/live/",
+      "filename_regex": "^debian-live-(?P<v>[0-9][0-9.]*)-amd64-kde\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/SHA256SUMS",
+        "file_regex": "^debian-live-(?P<v>[0-9][0-9.]*)-amd64-kde\\.iso$",
+        "download_url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "lmde",
+      "name": "LMDE (Linux Mint auf Debian-Basis)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://www.linuxmint.com/download_lmde.php",
+      "filename_regex": "^lmde-(?P<v>[0-9]+)-cinnamon-64bit\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://mirrors.edge.kernel.org/linuxmint/debian/sha256sum.txt",
+        "file_regex": "^lmde-(?P<v>[0-9]+)-cinnamon-64bit\\.iso$",
+        "download_url": "https://mirrors.edge.kernel.org/linuxmint/debian/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "fedora-kde",
+      "name": "Fedora KDE Plasma",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://fedoraproject.org/kde/download",
+      "filename_regex": "^Fedora-KDE-Desktop-Live-(?P<v>[0-9]+-[0-9.]+)\\.x86_64\\.iso$",
+      "check": {
+        "type": "fedora_json",
+        "url": "https://fedoraproject.org/releases.json",
+        "variant": "KDE",
+        "arch": "x86_64"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "nobara",
+      "name": "Nobara (Gaming)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://nobaraproject.org/download.html",
+      "filename_regex": "^Nobara-[0-9]+-Desktop-(?P<v>[0-9-]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://nobaraproject.org/download.html",
+        "file_regex": "^Nobara-[0-9]+-Desktop-(?P<v>[0-9-]+)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "garuda",
+      "name": "Garuda Linux",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://garudalinux.org/editions",
+      "filename_regex": "^garuda-mokka-(?P<v>[0-9-]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://iso.builds.garudalinux.org/iso/latest/garuda/mokka/latest.iso",
+        "file_regex": "^latest\\.iso$",
+        "target_name": "garuda-mokka-{v}.iso"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "kdeneon",
+      "name": "KDE neon",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://neon.kde.org/download",
+      "filename_regex": "^neon-user-desk-(?P<v>[0-9]{8}-[0-9]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://neon.kde.org/download",
+        "file_regex": "^neon-user-desk-(?P<v>[0-9]{8}-[0-9]+)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "nixos",
+      "name": "NixOS",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://nixos.org/download/",
+      "filename_regex": "^nixos-graphical-(?P<v>[0-9-]+)-x86_64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://nixos.org/download/",
+        "file_regex": "^latest-nixos-graphical-x86_64-linux\\.iso$",
+        "target_name": "nixos-graphical-{v}-x86_64.iso"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "alpine",
+      "name": "Alpine Linux",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://alpinelinux.org/downloads/",
+      "filename_regex": "^alpine-standard-(?P<v>[0-9][0-9.]*)-x86_64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/",
+        "file_regex": "^alpine-standard-(?P<v>[0-9][0-9.]*)-x86_64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "void",
+      "name": "Void Linux (Xfce)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://voidlinux.org/download/",
+      "filename_regex": "^void-live-x86_64-(?P<v>[0-9]{8})-xfce\\.iso$",
+      "check": {
+        "type": "sums_file",
+        "sums_url": "https://repo-default.voidlinux.org/live/current/sha256sum.txt",
+        "file_regex": "^void-live-x86_64-(?P<v>[0-9]{8})-xfce\\.iso$",
+        "download_url": "https://repo-default.voidlinux.org/live/current/{file}"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "parrot",
+      "name": "Parrot Security",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://parrotsec.org/download/",
+      "filename_regex": "^Parrot-security-(?P<v>[0-9][0-9.]*)_amd64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://deb.parrot.sh/parrot/iso/",
+        "file_regex": "^Parrot-security-(?P<v>[0-9][0-9.]*)_amd64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "solus",
+      "name": "Solus Budgie",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://getsol.us/download/",
+      "filename_regex": "^Solus-Budgie-Release-(?P<v>[0-9-]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://getsol.us/download/",
+        "file_regex": "^Solus-Budgie-Release-(?P<v>[0-9-]+)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "linuxlite",
+      "name": "Linux Lite",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://www.linuxliteos.com/download.php",
+      "filename_regex": "^linux-lite-(?P<v>[0-9][0-9.]*)-64bit\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://sourceforge.net/projects/linux-lite/files/",
+        "file_regex": "^linux-lite-(?P<v>[0-9][0-9.]*)-64bit\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "antix",
+      "name": "antiX (für alte Rechner)",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://antixlinux.com/download/",
+      "filename_regex": "^antiX-(?P<v>[0-9][0-9.]*)_x64-full\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://sourceforge.net/projects/antix-linux/files/Final/",
+        "file_regex": "^antiX-(?P<v>[0-9][0-9.]*)_x64-full\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "tuxedo",
+      "name": "TUXEDO OS",
+      "folder": "Linux",
+      "optional": true,
+      "homepage": "https://www.tuxedocomputers.com/de/TUXEDO-OS_1.tuxedo",
+      "filename_regex": "^TUXEDO-OS-(?P<v>[0-9]{12})\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://os.tuxedocomputers.com/",
+        "file_regex": "^TUXEDO-OS-(?P<v>[0-9]{12})\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "rocky",
+      "name": "Rocky Linux (DVD)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://rockylinux.org/download",
+      "filename_regex": "^Rocky-(?P<v>[0-9][0-9.]*)-x86_64-dvd1?\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://download.rockylinux.org/pub/rocky/",
+        "dir_regex": "href=\"(?P<v>[0-9]+)/\"",
+        "sums_url": "https://download.rockylinux.org/pub/rocky/{dir}/isos/x86_64/CHECKSUM",
+        "file_regex": "^Rocky-(?P<v>[0-9][0-9.]*)-x86_64-dvd1?\\.iso$",
+        "download_url": "https://download.rockylinux.org/pub/rocky/{dir}/isos/x86_64/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "alma",
+      "name": "AlmaLinux (DVD)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://almalinux.org/get-almalinux/",
+      "filename_regex": "^AlmaLinux-(?P<v>[0-9][0-9.]*)-x86_64-dvd\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://repo.almalinux.org/almalinux/",
+        "dir_regex": "href=\"(?P<v>[0-9]+)/\"",
+        "sums_url": "https://repo.almalinux.org/almalinux/{dir}/isos/x86_64/CHECKSUM",
+        "file_regex": "^AlmaLinux-(?P<v>[0-9][0-9.]*)-x86_64-dvd\\.iso$",
+        "download_url": "https://repo.almalinux.org/almalinux/{dir}/isos/x86_64/{file}"
+      },
+      "secure_boot": {
+        "native": "ja",
+        "note": "Signierter Bootloader (shim)."
+      }
+    },
+    {
+      "id": "freebsd",
+      "name": "FreeBSD (DVD)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://www.freebsd.org/where/",
+      "filename_regex": "^FreeBSD-(?P<v>[0-9][0-9.]*)-RELEASE-amd64-dvd1\\.iso$",
+      "check": {
+        "type": "dir_then_sums",
+        "index_url": "https://download.freebsd.org/releases/ISO-IMAGES/",
+        "dir_regex": "href=\"(?P<v>[0-9]+\\.[0-9]+)/\"",
+        "sums_url": "https://download.freebsd.org/releases/ISO-IMAGES/{dir}/CHECKSUM.SHA256-FreeBSD-{dir}-RELEASE-amd64",
+        "file_regex": "^FreeBSD-(?P<v>[0-9][0-9.]*)-RELEASE-amd64-dvd1\\.iso$",
+        "download_url": "https://download.freebsd.org/releases/ISO-IMAGES/{dir}/{file}"
+      },
+      "secure_boot": {
+        "native": "nein",
+        "note": "Nicht signiert. Startet über die Secure-Boot-Umgehung von Ventoy."
+      }
+    },
+    {
+      "id": "truenas",
+      "name": "TrueNAS (NAS-Server)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://www.truenas.com/download/",
+      "filename_regex": "^TrueNAS-SCALE-(?P<v>[0-9][0-9.]*)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://www.truenas.com/download/",
+        "file_regex": "^TrueNAS-SCALE-(?P<v>[0-9][0-9.]*)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "omv",
+      "name": "OpenMediaVault (NAS-Server)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://www.openmediavault.org/download.html",
+      "filename_regex": "^openmediavault_(?P<v>[0-9.]+(?:-[0-9]+)?)-amd64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://sourceforge.net/projects/openmediavault/files/iso/",
+        "file_regex": "^openmediavault_(?P<v>[0-9.]+(?:-[0-9]+)?)-amd64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "xcpng",
+      "name": "XCP-ng (Virtualisierung)",
+      "folder": "Server",
+      "optional": true,
+      "homepage": "https://xcp-ng.org/",
+      "filename_regex": "^xcp-ng-(?P<v>[0-9.]+(?:-[0-9]+)?)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://updates.xcp-ng.org/isos/",
+        "file_regex": "^xcp-ng-(?P<v>[0-9.]+(?:-[0-9]+)?)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "ipfire",
+      "name": "IPFire (Firewall)",
+      "folder": "Netzwerk",
+      "optional": true,
+      "homepage": "https://www.ipfire.org/downloads",
+      "filename_regex": "^ipfire-(?P<v>[0-9.]+-core[0-9]+)-x86_64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://www.ipfire.org/downloads",
+        "file_regex": "^ipfire-(?P<v>[0-9.]+-core[0-9]+)-x86_64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "netbootxyz",
+      "name": "netboot.xyz (Systeme übers Netz starten)",
+      "folder": "Netzwerk",
+      "optional": true,
+      "homepage": "https://netboot.xyz/",
+      "filename_regex": "^netboot\\.xyz\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://github.com/netbootxyz/netboot.xyz",
+        "file_regex": "^netboot\\.xyz\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "clonezilla",
+      "name": "Clonezilla Live",
+      "folder": "Rettung",
+      "optional": true,
+      "homepage": "https://clonezilla.org/downloads.php",
+      "filename_regex": "^clonezilla-live-(?P<v>[0-9.]+-[0-9]+)-amd64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://sourceforge.net/projects/clonezilla/files/clonezilla_live_stable/",
+        "file_regex": "^clonezilla-live-(?P<v>[0-9.]+-[0-9]+)-amd64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "grml",
+      "name": "Grml (Rettung für Fortgeschrittene)",
+      "folder": "Rettung",
+      "optional": true,
+      "homepage": "https://grml.org/download/",
+      "filename_regex": "^grml-full-(?P<v>[0-9][0-9.]*)-amd64\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://download.grml.org/",
+        "file_regex": "^grml-full-(?P<v>[0-9][0-9.]*)-amd64\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "finnix",
+      "name": "Finnix (Rettung per Konsole)",
+      "folder": "Rettung",
+      "optional": true,
+      "homepage": "https://www.finnix.org/",
+      "filename_regex": "^finnix-(?P<v>[0-9]+)\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://www.finnix.org/",
+        "file_regex": "^finnix-(?P<v>[0-9]+)\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
+      }
+    },
+    {
+      "id": "shredos",
+      "name": "ShredOS (löscht Festplatten endgültig!)",
+      "folder": "Diagnose",
+      "optional": true,
+      "homepage": "https://github.com/PartialVolume/shredos.x86_64",
+      "filename_regex": "^shredos-(?P<v>[0-9.]+(?:_[0-9]+)?)_.*x86[-_]64.*\\.iso$",
+      "check": {
+        "type": "auto_link",
+        "url": "https://github.com/PartialVolume/shredos.x86_64",
+        "file_regex": "^shredos-(?P<v>[0-9.]+(?:_[0-9]+)?)_.*x86[-_]64.*\\.iso$"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Startet über die Secure-Boot-Umgehung von Ventoy [zu bestätigen]."
       }
     }
   ]

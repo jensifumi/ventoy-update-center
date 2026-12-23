@@ -443,10 +443,21 @@ def _file_of(url):
     return urllib.parse.unquote(path.rsplit("/", 1)[-1])
 
 
+def _sourceforge(url, base):
+    """SourceForge nennt in seinen Seiten auch bloße Pfade. Daraus die offizielle Download-Adresse bilden."""
+    m = re.match(r"https://sourceforge\.net/projects/([^/]+)/files/", base)
+    if not m or not url.startswith("https://sourceforge.net/"):
+        return url
+    path = re.sub(r"^/projects/[^/]+/files/", "/", urllib.parse.urlsplit(url).path)
+    if path.endswith("/download"):
+        path = path[:-len("/download")]
+    return f"https://downloads.sourceforge.net/project/{m.group(1)}{path}"
+
+
 def _json_hashes(node, out):
     """Prüfsummen aus JSON: Objekte, die eine Datei und daneben einen sha256-Wert nennen (z.B. Tails)."""
     if isinstance(node, dict):
-        h = node.get("sha256")
+        h = node.get("sha256") or node.get("sha_sum") or node.get("sha256sum")
         if isinstance(h, str) and HEX64.match(h):
             for v in node.values():
                 if isinstance(v, str) and v.lower().endswith((".iso", ".img")):
@@ -466,7 +477,10 @@ def _images_in(text, base):
     except ValueError:
         pass
     for m in _IMG_TOKEN.finditer(html.unescape(text)):
-        url = urllib.parse.urljoin(base, m.group(0).lstrip("*"))
+        token = m.group(0).lstrip("*")
+        if base.startswith("https://sourceforge.net/projects/") and not token.startswith(("http", "/")):
+            token = "/" + token   # vollständiger Pfad im Projekt, nicht relativ zur Seite
+        url = _sourceforge(urllib.parse.urljoin(base, token), base)
         name = _file_of(url)
         if name.startswith(".") or "/" in name or "\\" in name or not url.startswith("https://"):
             continue
@@ -507,7 +521,7 @@ def find_images(link):
                 d = str(a.get("digest") or "")
                 h = d[7:].lower() if d.startswith("sha256:") and HEX64.match(d[7:]) else sums.get(a["name"])
                 out.append({"name": a["name"], "url": a["browser_download_url"], "sha256": h,
-                            "size": a.get("size"), "date": None})
+                            "size": a.get("size"), "date": str(rel.get("published_at") or "")[:10] or None})
         if not out:
             raise CheckError("Im neuesten GitHub-Release gibt es keine ISO- oder IMG-Datei.")
         return out
@@ -553,14 +567,18 @@ def _neighbour_sum(f):
     folder = f["url"].split("?")[0].rsplit("/", 1)[0] + "/"
     if f["url"].endswith("/download"):
         return None
-    for name in (f["name"] + ".sha256", "SHA256SUMS", "sha256sum.txt", "SHA256SUMS.txt", f["name"] + ".sha256sum"):
+    for name in (f["name"] + ".sha256", "SHA256SUMS", "sha256sum.txt", "SHA256SUMS.txt", f["name"] + ".sha256sum",
+                 f["name"] + "-CHECKSUM", "CHECKSUM", "sha256sums.txt", f["name"] + ".sha256.txt"):
         try:
             text, _ = http_get(folder + urllib.parse.quote(name), timeout=15)
         except CheckError:
             continue
         if text.lstrip()[:1] == "<":   # Fehlerseite statt Prüfsummen
             continue
-        h = parse_sums(text, f["name"]).get(f["name"])
+        got = parse_sums(text, f["name"])
+        h = got.get(f["name"])
+        if not h and name.startswith(f["name"]) and len(got) == 1:
+            h = next(iter(got.values()))   # eigene Prüfsummendatei, nennt aber den ausführlichen Dateinamen
         if h:
             return h
     return None
@@ -583,6 +601,11 @@ def check_auto_link(p):
     if not best:
         raise CheckError("Hinter dem Update-Link liegt keine Datei, die zum eingetragenen Dateinamen passt.")
     v, f = best
+    if v == "unbekannt":   # Dateiname ohne Version: Datum der Datei auf dem Server
+        try:
+            v = parsedate_to_datetime(_head(f["url"]).get("Last-Modified")).strftime("%Y-%m-%d")
+        except (CheckError, TypeError, ValueError):
+            pass
     if v == "unbekannt":
         raise CheckError("Weder der Dateiname noch der Server nennt eine Version oder ein Datum.")
     h = f["sha256"] or _neighbour_sum(f)

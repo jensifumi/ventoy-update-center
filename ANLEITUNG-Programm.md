@@ -27,7 +27,7 @@ Hinweise:
 
 ## 2. Startseite
 
-Oben steht der Status: Stick (angeschlossen ja/nein, Modell, Seriennummer), Ventoy-Version auf dem Stick und aktuelle offizielle Version, Secure Boot, Zahl der ISO-Dateien, verfügbare Updates, freier Platz, letzte Prüfung, letzter erfolgreicher Update-Lauf, Ergebnis der Integritätsprüfungen.
+Oben steht der Status: Stick (angeschlossen ja/nein, Modell, Seriennummer), Ventoy-Version auf dem Stick und aktuelle offizielle Version, Secure Boot, Zahl der ISO-Dateien, verfügbare Updates, freier Platz, letzte Prüfung, letzter erfolgreicher Update-Lauf, Ergebnis der Integritätsprüfungen. Der Balken **Belegung des Sticks** zeigt, wie voll er ist (ab 85 % orange, ab 95 % rot). Ein später eingesteckter Stick wird nach wenigen Sekunden von selbst erkannt. Ohne Stick steht dort der letzte bekannte Stand.
 
 Die Tabelle zeigt je ISO: Name, Ordner, installierte und verfügbare Version, Status, offizielle Quelle (Doppelklick öffnet sie), Prüfsummenstatus und Secure-Boot-Hinweis.
 
@@ -60,7 +60,7 @@ Menü **Stick → Vorhandenen Ventoy-Stick zuordnen**: falls der Stick schon mit
 
 ## 3a. Programme auswählen und eigene Projekte
 
-**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf.
+**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf (56 ab Werk, mit Suchfeld).
 
 - **Haken setzen**: Das Programm kommt auf den Stick.
 - **Haken entfernen**: Das Programm wird vom Stick gelöscht. Dazu muss der Stick angeschlossen sein.

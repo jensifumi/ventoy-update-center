@@ -77,6 +77,9 @@ class MainWindow(QMainWindow):
         self.worker = None
         self._build()
         self.refresh_stick()
+        self.watch = QTimer(self)   # Stick später eingesteckt oder abgezogen: Anzeige von selbst anpassen
+        self.watch.timeout.connect(self._watch_stick)
+        self.watch.start(4000)
         if sources.USER_CATALOG_ERROR:
             self.log(sources.USER_CATALOG_ERROR)
         if self.state.get("check_results") and self.state.get("check_app_version") != __version__:
@@ -102,6 +105,11 @@ class MainWindow(QMainWindow):
             g.addWidget(self.lbl[k], i % 5, (i // 5) * 2 + 1)
         g.setColumnStretch(1, 1)
         g.setColumnStretch(3, 1)
+        g.addWidget(QLabel("<b>Belegung des Sticks:</b>"), 5, 0)
+        self.space = QProgressBar()
+        self.space.setRange(0, 1000)
+        self.space.setMinimumHeight(24)
+        g.addWidget(self.space, 5, 1, 1, 3)
         lay.addWidget(box)
 
         row = QHBoxLayout()
@@ -319,6 +327,48 @@ class MainWindow(QMainWindow):
                 self.log(str(e))
         self.update_view()
 
+    def _watch_stick(self):
+        busy = self.thread and self.thread.isRunning()
+        if busy or QApplication.activeModalWidget() or QApplication.activePopupWidget():
+            return
+        try:
+            d = stick.find_stick(self.cfg.get("stick_serial"))
+        except (stick.StickError, OSError, ValueError):
+            return
+        if (d and d["path"]) != (self.disk and self.disk["path"]):
+            self.log("Stick erkannt." if d else "Stick abgezogen.")
+            self.refresh_stick()
+
+    def _show_space(self):
+        """Freier Platz und Belegungsbalken. Ohne Stick: letzter bekannter Stand."""
+        now = None
+        if self.root:
+            try:
+                now = list(stick.usage(self.root))
+            except OSError as e:
+                self.log(f"Freier Speicherplatz nicht lesbar: {e}")
+        if now and now != self.state.get("stick_usage"):
+            self.state = store.load_state()
+            self.state["stick_usage"] = now
+            store.save_state(self.state)
+        total, free = now or self.state.get("stick_usage") or (0, 0)
+        if not total:
+            self.lbl["free"].setText("- (Stick nicht angeschlossen)" if not self.disk else "- (nicht lesbar)")
+            self.space.setValue(0)
+            self.space.setFormat("Noch keine Angabe, bitte Stick anschließen")
+            self.space.setStyleSheet("")
+            return
+        used = total - free
+        pct = used * 100 / total
+        old = "" if now else ", letzter Stand"
+        self.lbl["free"].setText(f"{free / GB:.1f} GB von {total / GB:.1f} GB{old}".replace(".", ","))
+        self.space.setValue(round(pct * 10))
+        self.space.setFormat(f"{used / GB:.1f} GB belegt, {free / GB:.1f} GB frei".replace(".", ",")
+                             + f" ({pct:.0f} % voll{old})")
+        color = "#c62828" if pct >= 95 else "#ef6c00" if pct >= 85 else "#2e7d32"
+        self.space.setStyleSheet("QProgressBar{text-align:center;border:1px solid #888;border-radius:3px}"
+                                 f"QProgressBar::chunk{{background:{color if now else '#888'}}}")
+
     def update_view(self):
         d = self.disk
         if not self.cfg.get("stick_serial"):
@@ -337,7 +387,7 @@ class MainWindow(QMainWindow):
         sb = self.vinfo.get("secure_boot")
         self.lbl["sb"].setText("-" if sb is None else ("aktiviert" if sb else
                                "<span style='color:#c62828'>NICHT aktiviert</span>"))
-        self.lbl["free"].setText(stick.human(stick.free_space(self.root)) if self.root else "-")
+        self._show_space()
         self.lbl["check"].setText(self.state.get("last_check") or "noch nie")
         self.lbl["last"].setText(self.state.get("last_successful_update") or "noch nie")
         self.lbl["isos"].setText(str(len(stick.list_images(self.root))) if self.root

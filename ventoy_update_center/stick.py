@@ -142,6 +142,12 @@ def free_space(path):
     return shutil.disk_usage(path).free
 
 
+def usage(path):
+    """(gesamt, frei) in Bytes."""
+    u = shutil.disk_usage(path)
+    return u.total, u.free
+
+
 def ensure_folders(root):
     for f in FOLDERS:
         (Path(root) / "ISO" / f).mkdir(parents=True, exist_ok=True)
