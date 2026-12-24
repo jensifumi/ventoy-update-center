@@ -36,7 +36,7 @@ A program for Linux that sets up a Ventoy multiboot USB stick and keeps Ventoy a
 - Measures the speed of the stick and shows whether the stick or the USB port is the bottleneck.
 - Moves everything to another stick or keeps a second one as a backup.
 - Tests whether a stick really has the storage it claims.
-- Starts the stick in a window to test it (needs QEMU).
+- Starts the stick in a window to test it (nothing to install, QEMU is included in the AppImage).
 - Creates persistent storage for suitable live systems.
 
 ## Download

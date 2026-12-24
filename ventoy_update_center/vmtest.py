@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -23,14 +24,33 @@ DEVICE = re.compile(r"^/dev/(sd[a-z]+|nvme\d+n\d+|mmcblk\d+)$")
 GRANT = ('setfacl -m "u:$1:r" "$2" || exit 3; echo bereit; cat >/dev/null; setfacl -x "u:$1" "$2"')
 
 
+def bundle():
+    """Ordner mit dem mitgelieferten QEMU (nur im AppImage) oder None."""
+    d = Path(sys.executable).resolve().parent.parent / "starttest" if getattr(sys, "frozen", False) else None
+    return d if d and (d / "bin/qemu-system-x86_64").is_file() else None
+
+
+def environment():
+    """Umgebung für QEMU. Das mitgelieferte zeichnet ohne Grafiktreiber, damit es auf jedem Rechner läuft."""
+    env = dict(os.environ)
+    b = bundle()
+    if b:
+        env.update(LD_LIBRARY_PATH=str(b / "lib"), QEMU_MODULE_DIR=str(b / "modules"),
+                   SDL_VIDEODRIVER="x11,wayland", SDL_RENDER_DRIVER="software", SDL_FRAMEBUFFER_ACCELERATION="0")
+    return env
+
+
 def qemu():
-    return shutil.which("qemu-system-x86_64")
+    b = bundle()
+    return str(b / "bin/qemu-system-x86_64") if b else shutil.which("qemu-system-x86_64")
 
 
 def display():
     """Fensterausgabe von QEMU: 'gtk', 'sdl' oder None. Ohne sie liefe QEMU unsichtbar weiter (nur VNC)."""
     if not qemu():
         return None
+    if bundle():
+        return "sdl"
     try:
         out = subprocess.run([qemu(), "-display", "help"], capture_output=True, text=True, timeout=20).stdout.split()
     except (OSError, subprocess.TimeoutExpired):
@@ -39,6 +59,9 @@ def display():
 
 
 def firmware():
+    b = bundle()
+    if b:
+        return str(b / "data/OVMF_CODE_4M.fd"), str(b / "data/OVMF_VARS_4M.fd")
     return next((f for f in FIRMWARE if all(os.path.isfile(x) for x in f)), None)
 
 
@@ -82,6 +105,9 @@ def command(path, as_disk, uefi_vars=None, extra=(), window="gtk"):
     f = str(path).replace(",", ",,")
     cmd = [qemu() or "qemu-system-x86_64", "-name", tr("Starttest"), "-m", str(_memory_mb()),
            "-smp", str(max(1, min(4, os.cpu_count() or 1))), "-vga", "std", "-machine", "q35", "-display", window]
+    if bundle():   # Netzwerk ohne Start-ROM, das wird nicht mitgeliefert
+        cmd += ["-L", str(bundle() / "data"), "-netdev", "user,id=netz",
+                "-device", "e1000e,netdev=netz,romfile="]
     cmd += ["-enable-kvm", "-cpu", "host"] if has_kvm() else ["-cpu", "max"]
     if uefi_vars:
         cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={firmware()[0]}",
@@ -143,7 +169,7 @@ def run(path, as_disk, uefi, cancel=None, extra=(), opened=None):
         t0 = time.monotonic()
         with open(Path(tmp) / "ausgabe.txt", "w+", encoding="utf-8", errors="replace") as out:
             p = subprocess.Popen(command(path, as_disk, uvars, extra, window), stdin=subprocess.DEVNULL, stdout=out,
-                                 stderr=subprocess.STDOUT, env={**os.environ, "TMPDIR": tmp})
+                                 stderr=subprocess.STDOUT, env={**environment(), "TMPDIR": tmp})
             while p.poll() is None:
                 if opened and time.monotonic() - t0 > 1:   # läuft noch, also ist das Fenster da
                     opened()

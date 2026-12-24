@@ -2,7 +2,7 @@
 # Baut das AppImage aus diesem Repository.
 # Aufruf: packaging/build-appimage.sh <Ausgabeordner>
 # Braucht: Python mit pyinstaller und PySide6-Essentials (Variable PYINSTALLER, sonst "pyinstaller"),
-#          mksquashfs (squashfs-tools), libxcb-cursor0. Läuft auf Ubuntu 24.04 (glibc-Basis 2.38).
+#          mksquashfs (squashfs-tools), libxcb-cursor0, Internet für die QEMU-Pakete. Läuft auf Ubuntu 24.04 (glibc-Basis 2.38).
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"
@@ -66,11 +66,15 @@ for f in "$I"/lib*.so*; do
   fi
 done | sort -u >> "$L/VERSIONEN.txt"
 
+# 2b. QEMU für den Starttest
+bash "$SRC/packaging/bundle-qemu.sh" "$WORK/starttest" "$L" "$OUT"
+
 # 3. AppDir
 A="$WORK/AppDir"
 mkdir -p "$A/usr/lib" "$A/usr/share"
 cp -r "$L" "$A/usr/share/licenses"
 mv "$WORK/dist/ventoy-update-center" "$A/usr/lib/ventoy-update-center"
+mv "$WORK/starttest" "$A/usr/lib/starttest"
 cp "$SRC/packaging/ventoy-update-center.png" "$A/ventoy-update-center.png"
 ln -s ventoy-update-center.png "$A/.DirIcon"
 cat > "$A/ventoy-update-center.desktop" <<EOF

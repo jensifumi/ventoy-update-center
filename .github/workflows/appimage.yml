@@ -57,5 +57,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git log -1 --format=%B > notizen.md
-          gh release create "v$VERSION" out/*.AppImage out/*.AppImage.sha256 \
+          gh release create "v$VERSION" out/*.AppImage out/*.AppImage.sha256 out/Quellcode-QEMU-*.tar \
             --target "$GITHUB_SHA" --title "Ventoy Update Center $VERSION" --notes-file notizen.md --latest
