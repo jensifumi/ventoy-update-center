@@ -37,7 +37,7 @@ Die Tabelle zeigt je ISO: Favicon von der offiziellen Webseite (gibt es keins, e
 | Update verfügbar | neuere Version mit offizieller Prüfsumme gefunden |
 | Update verfügbar (ohne offizielle Prüfsumme) | Hersteller bietet keine Prüfsumme an (LinuxCNC, MemTest86). Download nur nach Rückfrage |
 | Fehlt auf dem Stick | noch nicht vorhanden, kann direkt installiert werden |
-| Manuelle Prüfung erforderlich | keine zuverlässige automatische Prüfung möglich (Windows 11) |
+| Manuelle Prüfung erforderlich | keine zuverlässige automatische Prüfung möglich (Windows 11, Lenovo Diagnostics) |
 | Fehler | Quelle nicht erreichbar oder Seite geändert. Mauszeiger auf den Status zeigt den Grund |
 
 ## 3. Schaltflächen
@@ -69,13 +69,13 @@ Die Tabelle zeigt je ISO: Favicon von der offiziellen Webseite (gibt es keins, e
 
 Von selbst räumt das Programm an zwei Stellen auf: Übertragene Dateien verschwinden nach dem Kopieren auf den Stick, veraltete Versionen nach jeder Prüfung auf Updates.
 
-Menü **Datei → ISO manuell hinzufügen**: für Windows 11. Projekt wählen, „Offizielle Download-Seite öffnen“, Datei herunterladen, auswählen, die SHA256-Prüfsumme von der offiziellen Seite einfügen. Stimmt sie nicht, wird nichts übernommen.
+Menü **Datei → ISO manuell hinzufügen**: für Windows 11 und Lenovo Diagnostics. Projekt wählen, „Offizielle Download-Seite öffnen“, Datei herunterladen, auswählen, die SHA256-Prüfsumme von der offiziellen Seite einfügen. Stimmt sie nicht, wird nichts übernommen. Für Lenovo Diagnostics wurde keine offizielle SHA256-Prüfsumme gefunden. Dann das Feld leer lassen und die Rückfrage bestätigen.
 
 Menü **Stick → Vorhandenen Ventoy-Stick zuordnen**: falls der Stick schon mit Ventoy eingerichtet ist.
 
 ## 3a. Programme auswählen und eigene Projekte
 
-**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf (56 ab Werk, mit Suchfeld).
+**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf (57 ab Werk, mit Suchfeld).
 
 - **Haken setzen**: Das Programm kommt auf den Stick.
 - **Haken entfernen**: Das Programm wird vom Stick gelöscht. Dazu muss der Stick angeschlossen sein.

@@ -21,7 +21,7 @@ Ordner auf Partition 1:
 /ISO/Netzwerk/  OPNsense
 /ISO/CNC/       LinuxCNC
 /ISO/Rettung/   Rescuezilla, SystemRescue, GParted Live, Hiren's BootCD PE
-/ISO/Diagnose/  MemTest86, Memtest86+
+/ISO/Diagnose/  MemTest86, Memtest86+, Lenovo Diagnostics (falls ausgewählt)
 /ventoy/ventoy.json   Anzeigenamen im Ventoy-Menü (vom Programm gepflegt)
 ```
 
@@ -80,6 +80,7 @@ Wichtig:
 | Hiren's BootCD PE | Rettung | automatisch (Seitenauswertung) | SHA256 von der Download-Seite | [zu bestätigen] | |
 | MemTest86 | Diagnose | automatisch (Seitenauswertung) | **keine offizielle Prüfsumme** | [zu bestätigen] | nur UEFI, liegt als .img vor; Start über Ventoy [zu bestätigen] |
 | Memtest86+ | Diagnose | automatisch | SHA256 (sha256sum.txt), .zip wird entpackt | teilweise | ab v9.00 signiert, aber nicht von Microsoft |
+| Lenovo Diagnostics (auswählbar) | Diagnose | manuell | **keine offizielle SHA256-Prüfsumme gefunden** | [zu bestätigen] | Nur für Lenovo-Geräte. Start über Ventoy nicht gesichert: 4.53 und 4.57 [starteten nicht](https://github.com/ventoy/Ventoy/issues/2891), 5.4.1 ungetestet. Ausweg: ISO-Inhalt auf einen eigenen FAT32-Stick entpacken (nur UEFI) |
 
 Die mit [zu bestätigen] markierten Punkte ließen sich in den offiziellen Quellen nicht eindeutig belegen. Am sichersten klärst du sie durch einen Teststart auf einem Rechner mit Secure Boot.
 

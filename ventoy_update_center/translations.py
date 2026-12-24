@@ -4225,4 +4225,22 @@ TEXTS = {
         "未下载",
         "未ダウンロード",
     ),
+    "Lenovo Diagnostics (nur Lenovo-Geräte)": (
+        "Lenovo Diagnostics (Lenovo devices only)",
+        "Lenovo Diagnostics (appareils Lenovo uniquement)",
+        "Lenovo Diagnostics（仅限联想设备）",
+        "Lenovo Diagnostics（Lenovo製品専用）",
+    ),
+    "Lenovo lehnt automatische Abrufe der Download-Seite ab. Neue Versionen dort im Browser ansehen, laden und über Datei → ISO manuell hinzufügen übernehmen. Eine offizielle SHA256-Prüfsumme wurde nicht gefunden. Steht auf der Seite unter „Checksum“ ein SHA256-Wert, beim Import eintragen.": (
+        "Lenovo rejects automatic requests to the download page. Look for new versions there in the browser, download them and add them via File → Add ISO manually. No official SHA256 checksum was found. If the page shows a SHA256 value under “Checksum”, enter it during import.",
+        "Lenovo refuse les requêtes automatiques vers la page de téléchargement. Consultez-y les nouvelles versions dans le navigateur, téléchargez-les et ajoutez-les via Fichier → Ajouter une ISO manuellement. Aucune somme de contrôle SHA256 officielle n'a été trouvée. Si la page affiche une valeur SHA256 sous « Checksum », saisissez-la lors de l'importation.",
+        "联想拒绝对下载页面的自动访问。请在浏览器中查看并下载新版本，然后通过“文件 → 手动添加 ISO”导入。未找到官方 SHA256 校验和。如果页面的“Checksum”处显示 SHA256 值，请在导入时填写。",
+        "Lenovoはダウンロードページへの自動アクセスを拒否します。新しいバージョンはブラウザーで確認してダウンロードし、「ファイル → ISOを手動で追加」から取り込んでください。公式のSHA256チェックサムは見つかりませんでした。ページの「Checksum」にSHA256値がある場合は、取り込み時に入力してください。",
+    ),
+    "Start über Ventoy nicht gesichert: 4.53 und 4.57 starteten nicht (github.com/ventoy/Ventoy/issues/2891), 5.4.1 ist ungetestet. Ausweg dort: ISO-Inhalt auf einen eigenen FAT32-Stick entpacken (nur UEFI).": (
+        "Starting via Ventoy is not assured: 4.53 and 4.57 did not start (github.com/ventoy/Ventoy/issues/2891), 5.4.1 is untested. Workaround reported there: extract the ISO contents to a separate FAT32 stick (UEFI only).",
+        "Démarrage via Ventoy non garanti : les versions 4.53 et 4.57 ne démarraient pas (github.com/ventoy/Ventoy/issues/2891), la 5.4.1 n'est pas testée. Solution indiquée : extraire le contenu de l'ISO sur une clé FAT32 séparée (UEFI uniquement).",
+        "无法保证通过 Ventoy 启动：4.53 和 4.57 无法启动（github.com/ventoy/Ventoy/issues/2891），5.4.1 未经测试。该处提到的解决办法：将 ISO 内容解压到单独的 FAT32 U盘（仅限 UEFI）。",
+        "Ventoyでの起動は保証されません。4.53と4.57は起動せず（github.com/ventoy/Ventoy/issues/2891）、5.4.1は未テストです。回避策として、ISOの内容を別のFAT32のUSBメモリに展開する方法が報告されています（UEFIのみ）。",
+    ),
 }
