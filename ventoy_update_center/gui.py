@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from . import __version__, core, i18n, icons, sources, stick, store, transfer, updater
+from . import __version__, core, i18n, icons, manual_dialog, sources, stick, store, transfer, updater
 from .i18n import dec, thousands, tr
 
 COLS = ["", tr("Name"), tr("Ordner"), tr("Installiert"), tr("Verfügbar"), tr("Größe"), tr("Status"), tr("Fortschritt"), tr("Offizielle Quelle"),
@@ -800,7 +800,13 @@ class MainWindow(QMainWindow):
             bar = QProgressBar()
             self.bars[p["id"]] = bar
             self._fill_bar(bar, p, chk, inst, status)
-            self.table.setCellWidget(r, 7, bar)
+            if not inst and manual_dialog.supported(p):
+                btn = QPushButton(tr("Von Hand laden …"))
+                btn.setToolTip(tr("Öffnet die Webseite und übernimmt die geladene Datei auf den Stick."))
+                btn.clicked.connect(lambda _=False, pid=p["id"]: QTimer.singleShot(0, lambda: self.do_guided(pid)))
+                self.table.setCellWidget(r, 7, btn)
+            else:
+                self.table.setCellWidget(r, 7, bar)
             for c, v in zip([1, 2, 3, 4, 5, 6, 8, 9, 10], vals):
                 it = QTableWidgetItem(str(v))
                 if c == 5:
@@ -907,7 +913,9 @@ class MainWindow(QMainWindow):
                 or next(p for p in sources.all_projects(self.cfg) if p["id"] == pid))
 
     def open_source(self, row, _col):
-        if row < len(self.catalog):
+        if row < len(self.catalog) and manual_dialog.supported(self.catalog[row]):
+            self.do_guided(self.catalog[row]["id"])
+        elif row < len(self.catalog):
             QDesktopServices.openUrl(QUrl(self.catalog[row]["homepage"]))
 
     def set_language(self, code):
@@ -1097,7 +1105,7 @@ class MainWindow(QMainWindow):
         if gone:
             parts.append((tr("Wird abgewählt (liegt nicht auf dem Stick):") + "\n• ") + "\n• ".join(gone))
         if manual:
-            parts.append((tr("Nur von Hand möglich (Datei → ISO manuell hinzufügen):") + "\n• ") + "\n• ".join(manual))
+            parts.append((tr("Lädst du selbst auf der Webseite (in der Tabelle „Von Hand laden“):") + "\n• ") + "\n• ".join(manual))
         if failed:
             parts.append((tr("Nicht prüfbar, wird übersprungen:") + "\n• ") + "\n• ".join(failed))
         if not parts:
@@ -1115,6 +1123,11 @@ class MainWindow(QMainWindow):
             self.log(tr("Auswahl nicht übernommen, nichts geändert."))
             return
         self._save_selection(wanted)
+        guided = [p["id"] for p in add if manual_dialog.supported(p)]
+        if self.root and guided and not ready and not drop:   # nichts zu übertragen: gleich weiter zum Laden
+            self.refresh_stick()
+            QTimer.singleShot(0, lambda: self.do_guided(guided[0]))
+            return
         if not self.root:
             self.refresh_stick()
             self.log(tr("Auswahl gespeichert. Übertragen wird, sobald der Stick angeschlossen ist: „Programme "
@@ -1286,6 +1299,41 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, tr("Installation"), msg)
 
     # ---------- Manuell ----------
+    def do_guided(self, pid):
+        """Von Hand zu ladendes Programm: Webseite öffnen, auf die Datei warten, auf den Stick kopieren."""
+        if self._task_running():
+            return
+        self.refresh_stick()
+        if not self.root:
+            QMessageBox.warning(self, tr("Stick fehlt"), tr("Bitte den Ventoy-Stick anschließen."))
+            return
+        p = self.project(pid)
+        dlg = manual_dialog.ManualDialog(self, p)
+        if not dlg.last or dlg.last[1] == dlg.have:   # noch nichts Neues geladen
+            dlg.open_web()
+        ok = dlg.exec() == QDialog.Accepted
+        hit, sha = dlg.hit, dlg.sha
+        dlg.deleteLater()
+        self.refresh_stick()
+        if not ok or not hit:
+            return
+        if not self.root:
+            QMessageBox.warning(self, tr("Stick fehlt"), tr("Bitte den Ventoy-Stick anschließen."))
+            return
+        root = self.root
+        row = next((r for r, x in enumerate(self.catalog) if x["id"] == pid), None)
+        if row is not None and self.table.cellWidget(row, 7) is not self.bars.get(pid):
+            self.table.setCellWidget(row, 7, self.bars[pid])   # Knopf weicht dem Fortschritt
+
+        def task(w):
+            return manual_dialog.run_import(root, p, hit, sha, w.rowprog(pid, p["name"]), w.is_cancelled)
+
+        def done(target):
+            self.refresh_stick()
+            QMessageBox.information(self, tr("Übernommen"), tr("{0} liegt jetzt auf dem Stick.", Path(target).name) + "\n\n"
+                                    + tr("Die geladene Datei wird nicht mehr gebraucht und kann gelöscht werden:\n{0}", hit[0]))
+        self.run_task(task, done)
+
     def do_manual_import(self):
         self.refresh_stick()
         if not self.root:

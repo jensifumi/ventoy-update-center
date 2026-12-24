@@ -391,12 +391,12 @@ def speed_test(root, progress=None, cancel=None, serial=None):
 
 
 def install_to_stick(root, project, version, local_file, file_hash, verified,
-                     keep_old=False, progress=None, cancel=None, source_url=None):
+                     keep_old=False, progress=None, cancel=None, source_url=None, target_name=None):
     """Kopiert eine geprüfte Datei auf den Stick. Alte Version bleibt bis zum Erfolg erhalten."""
     root = Path(root)
     folder = root / "ISO" / project["folder"]
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / Path(local_file).name
+    target = folder / Path(target_name or local_file).name
     size = os.path.getsize(local_file)
     manifest = stick.read_manifest(root)
     old = manifest.get(project["id"])
@@ -512,7 +512,8 @@ def remove_from_stick(root, project, rels):
     store.log("entfernt", projekt=project["id"], dateien=list(rels), ergebnis="ok")
 
 
-def import_manual(root, project, src_file, version=None, expected_sha=None, progress=None, cancel=None):
+def import_manual(root, project, src_file, version=None, expected_sha=None, progress=None, cancel=None,
+                  target_name=None):
     """Manuell heruntergeladene Datei (z.B. Windows 11) prüfen und übernehmen."""
     got = sha256_file(src_file, lambda d, t: progress and progress(tr("Prüfsumme"), d, t), cancel)
     if expected_sha and got.lower() != expected_sha.strip().lower():
@@ -524,7 +525,7 @@ def import_manual(root, project, src_file, version=None, expected_sha=None, prog
         m = re.match(project.get("filename_regex", "$^"), Path(src_file).name)
         version = m.group("v") if m and "v" in m.groupdict() else time.strftime("%Y-%m-%d")
     return install_to_stick(root, project, version, src_file, got, bool(expected_sha),
-                            progress=progress, cancel=cancel)
+                            progress=progress, cancel=cancel, target_name=target_name)
 
 
 # ---------------- Ventoy-Menü (menu_alias) ----------------
