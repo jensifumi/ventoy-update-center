@@ -4243,4 +4243,22 @@ TEXTS = {
         "无法保证通过 Ventoy 启动：4.53 和 4.57 无法启动（github.com/ventoy/Ventoy/issues/2891），5.4.1 未经测试。该处提到的解决办法：将 ISO 内容解压到单独的 FAT32 U盘（仅限 UEFI）。",
         "Ventoyでの起動は保証されません。4.53と4.57は起動せず（github.com/ventoy/Ventoy/issues/2891）、5.4.1は未テストです。回避策として、ISOの内容を別のFAT32のUSBメモリに展開する方法が報告されています（UEFIのみ）。",
     ),
+    "Warnung": (
+        "Warning",
+        "Avertissement",
+        "警告",
+        "警告",
+    ),
+    "Trotzdem fortfahren?": (
+        "Continue anyway?",
+        "Continuer quand même ?",
+        "仍要继续吗？",
+        "それでも続行しますか？",
+    ),
+    "Diese ISO startet über Ventoy möglicherweise nicht. Die Versionen 4.53 und 4.57 scheiterten, 5.4.1 ist ungetestet. Verlass dich im Ernstfall nicht darauf, bevor ein Starttest am echten Gerät geklappt hat. Startet sie nicht: ISO-Inhalt auf einen eigenen FAT32-Stick entpacken (nur UEFI).": (
+        "This ISO may not start via Ventoy. Versions 4.53 and 4.57 failed, 5.4.1 is untested. Do not rely on it in an emergency until a boot test on the real device has worked. If it does not start: extract the ISO contents to a separate FAT32 stick (UEFI only).",
+        "Cette ISO risque de ne pas démarrer via Ventoy. Les versions 4.53 et 4.57 ont échoué, la 5.4.1 n'est pas testée. Ne comptez pas dessus en cas d'urgence avant un test de démarrage réussi sur l'appareil réel. Si elle ne démarre pas : extraire le contenu de l'ISO sur une clé FAT32 séparée (UEFI uniquement).",
+        "此 ISO 可能无法通过 Ventoy 启动。4.53 和 4.57 版本启动失败，5.4.1 未经测试。在真实设备上启动测试成功之前，请勿在紧急情况下依赖它。如果无法启动：将 ISO 内容解压到单独的 FAT32 U盘（仅限 UEFI）。",
+        "このISOはVentoyで起動しない可能性があります。バージョン4.53と4.57は起動に失敗し、5.4.1は未テストです。実機での起動テストに成功するまで、緊急時に頼らないでください。起動しない場合は、ISOの内容を別のFAT32のUSBメモリに展開してください（UEFIのみ）。",
+    ),
 }

@@ -38,6 +38,8 @@ def _normalize(p):
     p["secure_boot"] = {"native": sb.get("native", "unbekannt"), "note": tr(sb.get("note", ""))}
     if p["check"].get("reason"):
         p["check"] = dict(p["check"], reason=tr(p["check"]["reason"]))
+    if p.get("warning"):
+        p["warning"] = tr(str(p["warning"]))
     return p
 
 

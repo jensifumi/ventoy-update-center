@@ -69,7 +69,7 @@ Die Tabelle zeigt je ISO: Favicon von der offiziellen Webseite (gibt es keins, e
 
 Von selbst räumt das Programm an zwei Stellen auf: Übertragene Dateien verschwinden nach dem Kopieren auf den Stick, veraltete Versionen nach jeder Prüfung auf Updates.
 
-Menü **Datei → ISO manuell hinzufügen**: für Windows 11 und Lenovo Diagnostics. Projekt wählen, „Offizielle Download-Seite öffnen“, Datei herunterladen, auswählen, die SHA256-Prüfsumme von der offiziellen Seite einfügen. Stimmt sie nicht, wird nichts übernommen. Für Lenovo Diagnostics wurde keine offizielle SHA256-Prüfsumme gefunden. Dann das Feld leer lassen und die Rückfrage bestätigen.
+Menü **Datei → ISO manuell hinzufügen**: für Windows 11 und Lenovo Diagnostics. Projekt wählen, „Offizielle Download-Seite öffnen“, Datei herunterladen, auswählen, die SHA256-Prüfsumme von der offiziellen Seite einfügen. Stimmt sie nicht, wird nichts übernommen. Für Lenovo Diagnostics wurde keine offizielle SHA256-Prüfsumme gefunden. Dann das Feld leer lassen und die Rückfrage bestätigen. Beim Auswählen und beim Import warnt das Programm, dass diese ISO über Ventoy möglicherweise nicht startet.
 
 Menü **Stick → Vorhandenen Ventoy-Stick zuordnen**: falls der Stick schon mit Ventoy eingerichtet ist.
 
@@ -202,6 +202,7 @@ Wichtige Felder:
   - `page_regex`: Version (und optional SHA256 über `sha256_regex` mit Gruppe `h`) aus einer offiziellen Webseite. Anfälliger, weil sich Seiten ändern.
   - `auto_link`: Felder `url` und `file_regex`. Das trägt „Eigenes Projekt hinzufügen“ ein.
   - `manual`: nur Hinweis und Link.
+- Optional `warning`: Warnung, die beim Auswählen und beim manuellen Hinzufügen bestätigt werden muss.
 - Optional `archive` (`bz2` oder `zip`), `member_regex` (welche Datei im ZIP) und `target_name` (Dateiname auf dem Stick, Platzhalter `{v}`).
 
 Nur offizielle Projektseiten, offizielle Spiegel oder Release-Seiten eintragen, keine Suchmaschinen oder Download-Portale. Nach dem Speichern Programm neu starten und „Auf Updates prüfen“.

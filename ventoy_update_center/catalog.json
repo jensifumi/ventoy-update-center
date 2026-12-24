@@ -1015,6 +1015,7 @@
       "optional": true,
       "homepage": "https://support.lenovo.com/us/en/downloads/ds025448",
       "filename_regex": "^ldiag_(?P<v>[0-9]+(?:\\.[0-9]+)+)_linux(?:_x64)?\\.iso$",
+      "warning": "Diese ISO startet über Ventoy möglicherweise nicht. Die Versionen 4.53 und 4.57 scheiterten, 5.4.1 ist ungetestet. Verlass dich im Ernstfall nicht darauf, bevor ein Starttest am echten Gerät geklappt hat. Startet sie nicht: ISO-Inhalt auf einen eigenen FAT32-Stick entpacken (nur UEFI).",
       "check": {
         "type": "manual",
         "reason": "Lenovo lehnt automatische Abrufe der Download-Seite ab. Neue Versionen dort im Browser ansehen, laden und über Datei → ISO manuell hinzufügen übernehmen. Eine offizielle SHA256-Prüfsumme wurde nicht gefunden. Steht auf der Seite unter „Checksum“ ein SHA256-Wert, beim Import eintragen."

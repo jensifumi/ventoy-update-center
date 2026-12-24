@@ -1040,6 +1040,9 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, tr("Stick fehlt"), tr("Zum Entfernen muss der zugeordnete Ventoy-Stick angeschlossen sein. Es wurde nichts "
         "geändert."))
             return
+        if not self._confirm_warnings([p for p in cat if p["id"] in wanted and p["id"] not in before]):
+            self.log(tr("Auswahl nicht übernommen, nichts geändert."))
+            return
         drop = [(p, updater.stick_files(self.root, p, cat)) for p in off]
         on_stick = updater.scan_stick(self.root, cat) if self.root else self.installed
         add = [p for p in cat if p["id"] in wanted and p["id"] not in on_stick
@@ -1056,6 +1059,13 @@ class MainWindow(QMainWindow):
             self.run_task(task, done)
         else:
             self._selection_checked(wanted, drop, add, {})
+
+    def _confirm_warnings(self, projects):
+        """Zeigt die Warnungen der Einträge (Feld "warning"). True: keine vorhanden oder trotzdem weiter."""
+        text = "\n\n".join(f"{p['name']}:\n{p['warning']}" for p in projects if p.get("warning"))
+        return not text or QMessageBox.warning(
+            self, tr("Warnung"), text + "\n\n" + tr("Trotzdem fortfahren?"),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
     def _save_selection(self, wanted):
         self.cfg = store.load_config()
@@ -1312,6 +1322,8 @@ class MainWindow(QMainWindow):
         if dlg.exec() != QDialog.Accepted or not path.text():
             return
         p = self.project(combo.currentData())
+        if not self._confirm_warnings([p]):
+            return
         if not sha.text().strip() and QMessageBox.question(
                 self, tr("Ohne Prüfsumme"), tr("Ohne Vergleichswert kann die Echtheit nicht geprüft werden. Trotzdem übernehmen?")) != QMessageBox.Yes:
             return
