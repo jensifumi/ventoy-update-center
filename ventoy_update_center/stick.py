@@ -7,6 +7,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .i18n import tr
+
 FOLDERS = ["Windows", "Linux", "Server", "Netzwerk", "CNC", "Rettung", "Diagnose"]
 ISO_EXT = (".iso", ".img", ".wim", ".vhd", ".vhdx", ".efi", ".vtoy")
 MANIFEST = "ISO/.update-center.json"
@@ -97,10 +99,10 @@ def mount(part_path, readonly=False):
         cmd += ["-o", "ro"]
     r = _run(cmd, check=False)
     if r.returncode != 0:
-        raise StickError(f"Einhängen von {part_path} fehlgeschlagen: {r.stderr.strip()}")
+        raise StickError(tr("Einhängen von {0} fehlgeschlagen: {1}", part_path, r.stderr.strip()))
     m = re.search(r" at (.+?)\.?$", r.stdout.strip())
     if not m:
-        raise StickError(f"Einhängepunkt nicht erkannt: {r.stdout.strip()}")
+        raise StickError(tr("Einhängepunkt nicht erkannt: {0}", r.stdout.strip()))
     return m.group(1)
 
 
@@ -143,7 +145,7 @@ def ventoy_info(disk):
 def data_mount(disk):
     """Einhängepunkt der großen ISO-Partition (Partition 1)."""
     if not disk or not disk["is_ventoy"]:
-        raise StickError("Der Stick ist (noch) kein Ventoy-Stick.")
+        raise StickError(tr("Der Stick ist (noch) kein Ventoy-Stick."))
     return Path(mount(disk["partitions"][0]["path"]))
 
 

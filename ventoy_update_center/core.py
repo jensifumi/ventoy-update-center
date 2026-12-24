@@ -8,15 +8,16 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 from . import __version__, sources, stick, store, updater
+from .i18n import tr
 
 # Anzeigetexte für den Update-Status
-AKTUELL = "Aktuell"
-UPDATE = "Update verfügbar"
-FEHLT = "Fehlt auf dem Stick"
-MANUELL = "Manuelle Prüfung erforderlich"
-FEHLER = "Fehler"
-OHNE_SUMME = "Update verfügbar (ohne offizielle Prüfsumme)"
-GEAENDERT = "Datei geändert"
+AKTUELL = tr("Aktuell")
+UPDATE = tr("Update verfügbar")
+FEHLT = tr("Fehlt auf dem Stick")
+MANUELL = tr("Manuelle Prüfung erforderlich")
+FEHLER = tr("Fehler")
+OHNE_SUMME = tr("Update verfügbar (ohne offizielle Prüfsumme)")
+GEAENDERT = tr("Datei geändert")
 NEU_ZU_UEBERTRAGEN = (UPDATE, OHNE_SUMME, GEAENDERT)
 
 
@@ -112,8 +113,8 @@ def background_check():
                 except Exception as e:  # noqa: BLE001
                     store.log("fehler", projekt=p["id"], ursache=str(e))
     if state["pending"]:
-        hint = "" if disk else " Stick anschließen, um sie zu übernehmen."
-        notify("Ventoy: Updates verfügbar", ", ".join(state["pending"]) + "." + hint)
+        hint = "" if disk else (" " + tr("Stick anschließen, um sie zu übernehmen."))
+        notify(tr("Ventoy: Updates verfügbar"), ", ".join(state["pending"]) + "." + hint)
     return 0
 
 
@@ -136,6 +137,22 @@ def launch_command():
     return shutil.which("ventoy-update-center") or f'"{sys.executable}" -m ventoy_update_center'
 
 
+def restart_command():
+    """(Programm, Argumente) zum Neustarten."""
+    appimage = os.environ.get("APPIMAGE", "")
+    if appimage:
+        return appimage, []
+    if getattr(sys, "frozen", False):
+        return sys.executable, []
+    return sys.executable, ["-m", "ventoy_update_center"]
+
+
+def cjk_font_hint():
+    from .vmtest import distro
+    return {"arch": "sudo pacman -S noto-fonts-cjk", "debian": "sudo apt install fonts-noto-cjk",
+            "fedora": "sudo dnf install google-noto-sans-cjk-fonts"}.get(distro(), "Noto Sans CJK")
+
+
 def set_weekly_timer(on):
     """Schreibt die systemd-Benutzer-Units (Pfad immer aktuell, z.B. wenn das AppImage verschoben wurde)
     und schaltet den Timer ein oder aus. Gibt (ok, Fehlertext) zurück."""
@@ -155,5 +172,5 @@ def set_weekly_timer(on):
         r = subprocess.run(["systemctl", "--user", *act, "ventoy-update-center.timer"],
                            capture_output=True, text=True)
     except FileNotFoundError:
-        return False, "systemctl nicht gefunden (System ohne systemd?)."
+        return False, tr("systemctl nicht gefunden (System ohne systemd?).")
     return r.returncode == 0, r.stderr.strip()

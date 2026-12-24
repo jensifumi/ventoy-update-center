@@ -5,6 +5,7 @@ import struct
 from pathlib import Path
 
 from . import store
+from .i18n import tr
 
 SECTOR = 2048
 # Build -> Versionsname (Microsoft). Unbekannte Builds werden nur mit Nummer angezeigt.
@@ -181,6 +182,6 @@ def cached(root, image):
 def describe(info, name):
     """(Anzeigename, Version) für die Tabelle."""
     if info["kind"] == "windows":
-        extra = ", ".join(x for x in (info["lang"], info["arch"]) if x)
+        extra = ", ".join(x for x in (info["lang"], tr(info["arch"])) if x)
         return info["product"] + (f" ({extra})" if extra else ""), info["version"]
     return Path(name).stem, "-"

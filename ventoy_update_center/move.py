@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import stick, store, updater
 from .updater import CHUNK, MB, SYNC_STEP, Cancelled, UpdateError
+from .i18n import tr
 
 SKIP_TOP = re.compile(r"^(System Volume Information|\$RECYCLE\.BIN|lost\+found|\.Trash.*|\.geschwindigkeitstest\.tmp|\.echtheitstest)$", re.I)
 RESERVE = 50 * MB
@@ -35,7 +36,7 @@ def list_files(root):
     files, dirs = [], []
 
     def fail(e):
-        raise UpdateError(f"Der bisherige Stick ist nicht vollständig lesbar: {e}")
+        raise UpdateError(tr("Der bisherige Stick ist nicht vollständig lesbar: {0}", e))
     for dp, dn, fn in os.walk(root, onerror=fail):
         top = Path(dp) == root
         dn[:] = sorted(d for d in dn if not (top and SKIP_TOP.match(d)) and not (Path(dp) / d).is_symlink())
@@ -86,10 +87,9 @@ def check_fit(pl, disk, dst=None):
     """Vor dem Löschen oder Kopieren prüfen, ob alles passt."""
     free = stick.free_space(dst) if dst else int(disk["size"] * 0.985) - 100 * MB
     if free < pl["space"]:
-        raise UpdateError(f"Der neue Stick ist zu klein: benötigt {pl['space'] / 1e9:.1f} GB, "
-                          f"verfügbar {free / 1e9:.1f} GB. Nichts wurde verändert.")
+        raise UpdateError(tr("Der neue Stick ist zu klein: benötigt {0} GB, verfügbar {1} GB. Nichts wurde verändert.", f"{pl['space'] / 1000000000.0:.1f}", f'{free / 1000000000.0:.1f}'))
     if dst and disk["partitions"][0].get("fstype") == "vfat" and any(s > FAT_LIMIT for _, s, _ in pl["todo"]):
-        raise UpdateError("Der neue Stick ist mit FAT32 formatiert und kann keine Dateien über 4 GB aufnehmen.")
+        raise UpdateError(tr("Der neue Stick ist mit FAT32 formatiert und kann keine Dateien über 4 GB aufnehmen."))
 
 
 class SourceError(Exception):
@@ -102,7 +102,7 @@ def _copy(src, dst, size, mtime, expected, prog, cancel):
     try:
         fin = open(src, "rb")
     except OSError as e:
-        raise SourceError(f"auf dem bisherigen Stick nicht lesbar ({e.strerror})") from e
+        raise SourceError(tr("auf dem bisherigen Stick nicht lesbar ({0})", e.strerror)) from e
     try:
         with fin, open(part, "wb") as out:
             done = unsynced = 0
@@ -112,7 +112,7 @@ def _copy(src, dst, size, mtime, expected, prog, cancel):
                 try:
                     b = fin.read(CHUNK)
                 except OSError as e:
-                    raise SourceError(f"auf dem bisherigen Stick nicht lesbar ({e.strerror})") from e
+                    raise SourceError(tr("auf dem bisherigen Stick nicht lesbar ({0})", e.strerror)) from e
                 if not b:
                     break
                 h.update(b)
@@ -127,13 +127,13 @@ def _copy(src, dst, size, mtime, expected, prog, cancel):
             out.flush()
             os.fsync(out.fileno())
         if done != size:
-            raise SourceError("auf dem bisherigen Stick unvollständig")
+            raise SourceError(tr("auf dem bisherigen Stick unvollständig"))
         if expected and h.hexdigest() != expected:
-            raise SourceError("auf dem bisherigen Stick beschädigt (Prüfsumme stimmt nicht)")
+            raise SourceError(tr("auf dem bisherigen Stick beschädigt (Prüfsumme stimmt nicht)"))
         updater.drop_cache(part)
         if updater.sha256_file(part, lambda d, _t: prog("Kontrolle", d), cancel) != h.hexdigest():
-            raise UpdateError(f"{dst.name} wurde auf dem neuen Stick fehlerhaft geschrieben. "
-                              "Der neue Stick ist vermutlich defekt, nimm bitte einen anderen.")
+            raise UpdateError(tr("{0} wurde auf dem neuen Stick fehlerhaft geschrieben. Der neue Stick ist vermutlich "
+        "defekt, nimm bitte einen anderen.", dst.name))
         os.utime(part, (mtime, mtime))
         os.replace(part, dst)
     except BaseException:
@@ -170,8 +170,8 @@ def copy_all(src, dst, pl, progress=None, cancel=None):
                 try:
                     os.listdir(src / "ISO")
                 except OSError:
-                    raise UpdateError("Der bisherige Stick ist nicht mehr erreichbar. Steck ihn neu ein und starte den "
-                                      "Umzug noch einmal, fertige Dateien werden übersprungen.") from e
+                    raise UpdateError(tr("Der bisherige Stick ist nicht mehr erreichbar. Steck ihn neu ein und starte den Umzug "
+        "noch einmal, fertige Dateien werden übersprungen.")) from e
                 bad.append(f"{rel}: {e}")
                 store.log("fehler", ursache=f"Umzug: {rel}: {e}")
         # Liste der verwalteten Dateien: nur was wirklich angekommen ist
@@ -185,9 +185,9 @@ def copy_all(src, dst, pl, progress=None, cancel=None):
         except (OSError, json.JSONDecodeError):
             pass
     except OSError as e:
-        why = "Der neue Stick ist voll." if e.errno == errno.ENOSPC else \
-            f"Der neue Stick meldet einen Fehler: {e.strerror or e}"
-        raise UpdateError(why + " Der bisherige Stick ist unverändert und bleibt eingestellt.") from e
+        why = tr("Der neue Stick ist voll.") if e.errno == errno.ENOSPC else \
+            tr("Der neue Stick meldet einen Fehler: {0}", e.strerror or e)
+        raise UpdateError(why + (" " + tr("Der bisherige Stick ist unverändert und bleibt eingestellt."))) from e
     store.log("umzug", ergebnis="ok" if not bad else f"{len(bad)} Datei(en) nicht lesbar", kopiert=ok,
               schon_vorhanden=len(pl["same"]))
     return {"ok": ok, "same": len(pl["same"]), "bad": bad}
@@ -202,7 +202,7 @@ def reject(disk):
     """Stick aus dem Programm werfen: Er wird in der Umzugsliste nicht mehr angeboten."""
     cfg = store.load_config()
     if disk["serial"] == cfg.get("stick_serial"):
-        raise UpdateError("Das ist der aktuell verwendete Stick.")
+        raise UpdateError(tr("Das ist der aktuell verwendete Stick."))
     s = (store.load_state().get("speed") or {}).get(disk["serial"]) or {}
     cfg.setdefault("rejected_sticks", {})[disk["serial"]] = {
         "name": f"{disk['vendor']} {disk['model']}".strip() or "USB-Stick", "size": disk["size"],

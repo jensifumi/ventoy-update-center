@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import store
 from .updater import Cancelled, UpdateError
+from .i18n import tr
 
 FIRMWARE = [   # (Code, Vorlage für Einstellungen)
     ("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),       # Arch, CachyOS
@@ -34,20 +35,27 @@ def has_kvm():
     return os.access("/dev/kvm", os.R_OK | os.W_OK)
 
 
-def install_hint():
-    """Befehl zum Nachinstallieren aus den offiziellen Paketquellen."""
+def distro():
+    """'arch', 'debian', 'fedora' oder ''."""
     try:
         text = Path("/etc/os-release").read_text(encoding="utf-8")
     except OSError:
         text = ""
     ids = " ".join(re.findall(r'^ID(?:_LIKE)?="?([^"\n]+)', text, re.M))
-    if "arch" in ids:
+    return ("arch" if "arch" in ids else "debian" if "debian" in ids or "ubuntu" in ids
+            else "fedora" if "fedora" in ids or "rhel" in ids else "")
+
+
+def install_hint():
+    """Befehl zum Nachinstallieren aus den offiziellen Paketquellen."""
+    d = distro()
+    if d == "arch":
         return "sudo pacman -S qemu-desktop edk2-ovmf"
-    if "debian" in ids or "ubuntu" in ids:
+    if d == "debian":
         return "sudo apt install qemu-system-x86 qemu-system-gui ovmf"
-    if "fedora" in ids or "rhel" in ids:
+    if d == "fedora":
         return "sudo dnf install qemu-kvm edk2-ovmf"
-    return "Pakete „QEMU“ (x86) und „OVMF“ über die Paketverwaltung installieren"
+    return tr("Pakete „QEMU“ (x86) und „OVMF“ über die Paketverwaltung installieren")
 
 
 def _memory_mb():
@@ -61,7 +69,7 @@ def _memory_mb():
 def command(path, as_disk, uefi_vars=None, extra=()):
     """QEMU-Aufruf. as_disk: als USB-Stick anschließen (sonst als DVD). uefi_vars: Kopie der UEFI-Einstellungen."""
     f = str(path).replace(",", ",,")
-    cmd = [qemu() or "qemu-system-x86_64", "-name", "Starttest", "-m", str(_memory_mb()),
+    cmd = [qemu() or "qemu-system-x86_64", "-name", tr("Starttest"), "-m", str(_memory_mb()),
            "-smp", str(max(1, min(4, os.cpu_count() or 1))), "-vga", "std", "-machine", "q35"]
     cmd += ["-enable-kvm", "-cpu", "host"] if has_kvm() else ["-cpu", "max"]
     if uefi_vars:
@@ -81,7 +89,7 @@ class ReadAccess:
     """Liest den ganzen Stick mit normalen Benutzerrechten. Fragt einmal nach dem Passwort."""
     def __init__(self, device):
         if not DEVICE.match(device):
-            raise UpdateError(f"Ungültiger Gerätepfad: {device}")
+            raise UpdateError(tr("Ungültiger Gerätepfad: {0}", device))
         self.device, self.proc = device, None
 
     def __enter__(self):
@@ -93,7 +101,7 @@ class ReadAccess:
             err = self.proc.stderr.read().strip()
             rc = self.proc.wait()
             self.proc = None
-            raise UpdateError("Kein Leserecht für den Stick. " + ("Passwortabfrage abgebrochen." if rc in (126, 127)
+            raise UpdateError((tr("Kein Leserecht für den Stick.") + " ") + (tr("Passwortabfrage abgebrochen.") if rc in (126, 127)
                                                                  else err))
         return self
 
@@ -109,9 +117,9 @@ class ReadAccess:
 def run(path, as_disk, uefi, cancel=None, extra=()):
     """Startet QEMU und wartet, bis das Fenster geschlossen wird. Gibt die Laufzeit in Sekunden zurück."""
     if not qemu():
-        raise UpdateError("QEMU ist nicht installiert.")
+        raise UpdateError(tr("QEMU ist nicht installiert."))
     if uefi and not firmware():
-        raise UpdateError("Die UEFI-Firmware (OVMF) ist nicht installiert.")
+        raise UpdateError(tr("Die UEFI-Firmware (OVMF) ist nicht installiert."))
     store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="starttest-", dir=store.CACHE_DIR) as tmp:
         uvars = None
@@ -135,5 +143,5 @@ def run(path, as_disk, uefi, cancel=None, extra=()):
             out.seek(0)
             text = out.read().strip()
         if p.returncode:
-            raise UpdateError("Der Starttest konnte nicht laufen:\n" + (text[-800:] or f"Code {p.returncode}"))
+            raise UpdateError((tr("Der Starttest konnte nicht laufen:") + "\n") + (text[-800:] or f"Code {p.returncode}"))
         return time.monotonic() - t0

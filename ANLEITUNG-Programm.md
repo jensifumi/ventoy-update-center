@@ -156,6 +156,10 @@ Das Programm findet startbare Dateien in allen Ordnern des Sticks. Bei Windows l
 
 Menü **Datei → Auswahl und eigene Projekte speichern** bzw. **laden**. Die Datei enthält die ausgewählten Programme, eigene Projekte und die Einstellungen, aber keine Stick-Zuordnung und keine eigenen ISO-Dateien. Nur Dateien von Leuten laden, denen du vertraust.
 
+## 5f. Sprache
+
+Menü **Sprache / Language**: Deutsch, Englisch, Französisch, Chinesisch (Mandarin) und Japanisch. Ohne Auswahl gilt die Sprache des Systems. Eine Änderung gilt nach dem Neustart des Programms. Für Chinesisch und Japanisch muss eine passende Schriftart installiert sein, sonst nennt das Programm den Befehl dafür. Die Ordnernamen auf dem Stick und die Anleitungen bleiben deutsch. Die Übersetzungen hat eine KI erstellt, sie sind nicht von Muttersprachlern geprüft.
+
 ## 6. Sicherheit
 
 - Der Stick wird nur über seine Seriennummer erkannt. Ein anderer Stick wird nicht beschrieben.

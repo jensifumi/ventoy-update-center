@@ -19,6 +19,7 @@ DEFAULT_CONFIG = {
     "stick_serial": None,        # eindeutige Kennung des zugeordneten Sticks
     "stick_model": None,
     "stick_size": None,
+    "language": None,            # None: wie das System
     "weekly_check": False,
     "auto_download": False,      # nur in den Zwischenspeicher, nie ohne Zustimmung auf den Stick
     "keep_old_versions": False,  # alte ISO nach erfolgreichem Update behalten

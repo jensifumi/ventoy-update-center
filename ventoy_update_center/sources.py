@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from . import store
+from .i18n import tr
 
 UA = "ventoy-update-center/1.0 (+lokal)"
 CATALOG_FILE = Path(__file__).with_name("catalog.json")
@@ -32,9 +33,11 @@ def _normalize(p):
     p.setdefault("homepage", "")
     p["folder"] = clean_folder(p.get("folder"))
     p.setdefault("filename_regex", "$^")
-    p.setdefault("check", {"type": "manual", "reason": "Keine automatische Prüfung hinterlegt."})
+    p.setdefault("check", {"type": "manual", "reason": tr("Keine automatische Prüfung hinterlegt.")})
     sb = p.get("secure_boot") or {}
-    p["secure_boot"] = {"native": sb.get("native", "unbekannt"), "note": sb.get("note", "")}
+    p["secure_boot"] = {"native": sb.get("native", "unbekannt"), "note": tr(sb.get("note", ""))}
+    if p["check"].get("reason"):
+        p["check"] = dict(p["check"], reason=tr(p["check"]["reason"]))
     return p
 
 
@@ -50,7 +53,7 @@ def load_catalog():
             with open(USER_CATALOG, encoding="utf-8") as f:
                 extra = json.load(f).get("projects", [])
         except (OSError, ValueError, AttributeError) as e:
-            USER_CATALOG_ERROR = f"{USER_CATALOG} ist nicht lesbar und wird ignoriert: {e}"
+            USER_CATALOG_ERROR = tr("{0} ist nicht lesbar und wird ignoriert: {1}", USER_CATALOG, e)
             extra = []
         ids = {p["id"]: i for i, p in enumerate(projects)}
         for p in extra:
@@ -61,7 +64,8 @@ def load_catalog():
                 projects[ids[p["id"]]] = p
             else:
                 projects.append(p)
-    return [_normalize(p) for p in projects]
+    # Mitgelieferte Namen übersetzen, selbst eingetragene nie
+    return [_normalize(p if p.get("user_entry") else dict(p, name=tr(p["name"]))) for p in projects]
 
 
 # ---------------- Auswahl und eigene Images ----------------
@@ -80,7 +84,7 @@ def own_project(path, name=None, folder=None, source="pfad"):
         "homepage": path.parent.as_uri(),
         "filename_regex": "^" + re.escape(path.name) + "$",
         "check": {"type": "local", "path": str(path)},
-        "secure_boot": {"native": "unbekannt", "note": "Eigenes Image"},
+        "secure_boot": {"native": "unbekannt", "note": tr("Eigenes Image")},
         "own": source,
     }
 
@@ -180,7 +184,7 @@ def save_user_project(name, folder, link, pattern, pid=None):
                 data["projects"][i] = entry
                 break
         else:
-            raise ValueError("Der Eintrag wurde nicht gefunden.")
+            raise ValueError(tr("Der Eintrag wurde nicht gefunden."))
     else:
         base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "eintrag"
         ids = {p["id"] for p in load_catalog()} | {p.get("id") for p in data["projects"]}
@@ -241,7 +245,7 @@ def http_get(url, timeout=30):
             raw = r.read(8 * 1024 * 1024)
             return raw.decode("utf-8", "replace"), r.geturl()
     except Exception as e:  # noqa: BLE001
-        raise CheckError(f"Quelle nicht erreichbar: {url} ({e})") from e
+        raise CheckError(tr("Quelle nicht erreichbar: {0} ({1})", url, e)) from e
 
 
 def version_key(v):
@@ -327,7 +331,7 @@ def check_sums_file(p):
     text, final = http_get(c["sums_url"])
     best = _best_from_sums(parse_sums(text), c["file_regex"])
     if not best:
-        raise CheckError("Keine passende Datei in der offiziellen Prüfsummenliste gefunden.")
+        raise CheckError(tr("Keine passende Datei in der offiziellen Prüfsummenliste gefunden."))
     v, name, h = best
     return _result(p, v, name, _fmt(c["download_url"], file=name, v=v), h, [final])
 
@@ -338,7 +342,7 @@ def check_dir_then_sums(p):
     dirs = sorted({m.group("v") for m in re.finditer(c["dir_regex"], index)},
                   key=version_key, reverse=True)
     if not dirs:
-        raise CheckError("Keine Versionsverzeichnisse auf der offiziellen Seite gefunden.")
+        raise CheckError(tr("Keine Versionsverzeichnisse auf der offiziellen Seite gefunden."))
     last_err = None
     for d in dirs[:3]:  # neuestes Verzeichnis kann noch unvollständig sein
         try:
@@ -350,7 +354,7 @@ def check_dir_then_sums(p):
         if best:
             v, name, h = best
             return _result(p, v, name, _fmt(c["download_url"], dir=d, file=name, v=v), h, [final])
-    raise last_err or CheckError("Keine passende Datei mit Prüfsumme gefunden.")
+    raise last_err or CheckError(tr("Keine passende Datei mit Prüfsumme gefunden."))
 
 
 def check_fedora_json(p):
@@ -359,7 +363,7 @@ def check_fedora_json(p):
     try:
         entries = json.loads(text)
     except ValueError as e:
-        raise CheckError("releases.json nicht lesbar.") from e
+        raise CheckError(tr("releases.json nicht lesbar.")) from e
     best = None
     for e in entries:
         if (e.get("variant") == c["variant"] and e.get("arch") == c["arch"]
@@ -368,7 +372,7 @@ def check_fedora_json(p):
             if best is None or int(e["version"]) > int(best["version"]):
                 best = e
     if not best:
-        raise CheckError("Keine stabile Version in releases.json gefunden.")
+        raise CheckError(tr("Keine stabile Version in releases.json gefunden."))
     name = best["link"].rsplit("/", 1)[-1]
     m = re.match(p["filename_regex"], name)
     v = m.group("v") if m else best["version"]
@@ -387,7 +391,7 @@ def check_github_release(p):
         if m:
             cands.append((m.groupdict().get("variant") or "", m.group("v"), a))
     if not cands:
-        raise CheckError("Kein passendes ISO im neuesten offiziellen Release.")
+        raise CheckError(tr("Kein passendes ISO im neuesten offiziellen Release."))
     # Bei mehreren Varianten (z.B. Ubuntu-Basis) die alphabetisch letzte = neueste Basis
     variant, v, asset = sorted(cands, key=lambda x: x[0])[-1]
     sums = {}
@@ -406,13 +410,13 @@ def check_page_regex(p):
     text, final = http_get(c["url"])
     versions = [m.group("v") for m in re.finditer(c["version_regex"], text)]
     if not versions:
-        raise CheckError("Version auf der offiziellen Seite nicht gefunden (Seite geändert?).")
+        raise CheckError(tr("Version auf der offiziellen Seite nicht gefunden (Seite geändert?)."))
     v = max(versions, key=version_key)
     h = None
     if c.get("sha256_regex"):
         m = re.search(c["sha256_regex"], text)
         if not m:
-            raise CheckError("Prüfsumme auf der offiziellen Seite nicht gefunden (Seite geändert?).")
+            raise CheckError(tr("Prüfsumme auf der offiziellen Seite nicht gefunden (Seite geändert?)."))
         h = m.group("h").lower()
     url = _fmt(c["download_url"], v=v)
     return _result(p, v, url.rsplit("/", 1)[-1], url, h, [final])
@@ -498,7 +502,7 @@ def _head(url, timeout=30):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.headers
     except Exception as e:  # noqa: BLE001
-        raise CheckError(f"Datei nicht erreichbar: {url} ({e})") from e
+        raise CheckError(tr("Datei nicht erreichbar: {0} ({1})", url, e)) from e
 
 
 def find_images(link):
@@ -507,7 +511,7 @@ def find_images(link):
     JSON-Datei oder direkt die Datei. Ergebnis: Liste {name, url, sha256, size, date}."""
     link = link.strip()
     if not link.startswith("https://"):
-        raise CheckError("Der Update-Link muss mit https:// beginnen.")
+        raise CheckError(tr("Der Update-Link muss mit https:// beginnen."))
     gh = _GITHUB.match(link)
     if gh:
         text, _ = http_get(f"https://api.github.com/repos/{gh.group(1)}/{gh.group(2)}/releases/latest")
@@ -523,7 +527,7 @@ def find_images(link):
                 out.append({"name": a["name"], "url": a["browser_download_url"], "sha256": h,
                             "size": a.get("size"), "date": str(rel.get("published_at") or "")[:10] or None})
         if not out:
-            raise CheckError("Im neuesten GitHub-Release gibt es keine ISO- oder IMG-Datei.")
+            raise CheckError(tr("Im neuesten GitHub-Release gibt es keine ISO- oder IMG-Datei."))
         return out
     if _file_of(link).lower().endswith((".iso", ".img")):
         h = _head(link)
@@ -557,7 +561,7 @@ def find_images(link):
             for name, f in _images_in(sub, f2 if f2.startswith("https://") else u).items():
                 found.setdefault(name, f)
     if not found:
-        raise CheckError("Hinter dem Update-Link wurde keine ISO- oder IMG-Datei gefunden.")
+        raise CheckError(tr("Hinter dem Update-Link wurde keine ISO- oder IMG-Datei gefunden."))
     return [{"name": f["name"], "url": f["url"], "sha256": f["sha256"], "size": f["size"], "date": None}
             for f in found.values()]
 
@@ -599,7 +603,7 @@ def check_auto_link(p):
         if best is None or version_key(v) > version_key(best[0]):
             best = (v, f)
     if not best:
-        raise CheckError("Hinter dem Update-Link liegt keine Datei, die zum eingetragenen Dateinamen passt.")
+        raise CheckError(tr("Hinter dem Update-Link liegt keine Datei, die zum eingetragenen Dateinamen passt."))
     v, f = best
     if v == "unbekannt":   # Dateiname ohne Version: Datum der Datei auf dem Server
         try:
@@ -607,21 +611,21 @@ def check_auto_link(p):
         except (CheckError, TypeError, ValueError):
             pass
     if v == "unbekannt":
-        raise CheckError("Weder der Dateiname noch der Server nennt eine Version oder ein Datum.")
+        raise CheckError(tr("Weder der Dateiname noch der Server nennt eine Version oder ein Datum."))
     h = f["sha256"] or _neighbour_sum(f)
     return _result(p, v, f["name"], f["url"], h, size=f["size"],
-                   note=None if h else "Keine Prüfsumme neben der Datei gefunden.")
+                   note=None if h else tr("Keine Prüfsumme neben der Datei gefunden."))
 
 
 def check_local(p):
     """Eigenes Image: Stand ist die Änderungszeit der Datei, Prüfsumme wird lokal berechnet."""
     path = Path(p["check"]["path"])
     if not path.is_file():
-        raise CheckError(f"Datei nicht gefunden: {path}")
+        raise CheckError(tr("Datei nicht gefunden: {0}", path))
     st = path.stat()
     v = time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))
     res = _result(p, v, path.name, str(path), cached_sha256(path), size=st.st_size,
-                  note=f"Eigene Datei: {path}")
+                  note=tr("Eigene Datei: {0}", path))
     res["local"] = True
     return res
 
@@ -661,7 +665,7 @@ def check_project(p):
     except CheckError as e:
         return {"status": "error", "note": str(e)}
     except Exception as e:  # noqa: BLE001
-        return {"status": "error", "note": f"Unerwarteter Fehler: {e}"}
+        return {"status": "error", "note": tr("Unerwarteter Fehler: {0}", e)}
 
 
 # ---------------- Ventoy selbst ----------------
@@ -671,7 +675,7 @@ def check_ventoy_latest():
     ver = rel["tag_name"].lstrip("v")
     tar = next((a for a in rel["assets"] if a["name"] == f"ventoy-{ver}-linux.tar.gz"), None)
     if not tar:
-        raise CheckError("Linux-Paket im offiziellen Ventoy-Release nicht gefunden.")
+        raise CheckError(tr("Linux-Paket im offiziellen Ventoy-Release nicht gefunden."))
     sums = parse_sums(rel.get("body") or "")
     for a in rel["assets"]:
         if a["name"] == "sha256.txt":
@@ -679,6 +683,6 @@ def check_ventoy_latest():
             sums.update(parse_sums(t))
     h = sums.get(tar["name"])
     if not h:
-        raise CheckError("Keine offizielle Prüfsumme für das Ventoy-Paket gefunden.")
+        raise CheckError(tr("Keine offizielle Prüfsumme für das Ventoy-Paket gefunden."))
     return {"version": ver, "url": tar["browser_download_url"], "file": tar["name"],
             "sha256": h, "notes_url": rel.get("html_url")}

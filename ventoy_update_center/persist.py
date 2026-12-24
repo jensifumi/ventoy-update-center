@@ -9,11 +9,12 @@ from pathlib import Path
 
 from . import move, stick, store
 from .updater import MB, UpdateError
+from .i18n import tr
 
 FOLDER = "persistence"
 # Projekt -> (Name des Speicherbereichs, Hinweis)
-_LIKE = "Baut auf einem von Ventoy genannten System auf, aber nicht einzeln bestätigt."
-_SEL = "Im Startmenü des Systems zusätzlich die Startoption selinux=0 anhängen."
+_LIKE = tr("Baut auf einem von Ventoy genannten System auf, aber nicht einzeln bestätigt.")
+_SEL = tr("Im Startmenü des Systems zusätzlich die Startoption selinux=0 anhängen.")
 SUPPORTED = {
     "ubuntu": ("casper-rw", ""), "mint": ("casper-rw", ""), "arch": ("vtoycow", ""), "mxlinux": ("MX-Persist", ""),
     "kubuntu": ("casper-rw", _LIKE), "xubuntu": ("casper-rw", _LIKE), "lubuntu": ("casper-rw", _LIKE),
@@ -33,9 +34,9 @@ def _read(root):
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as e:
-        raise UpdateError("Die Datei ventoy.json auf dem Stick ist fehlerhaft. Es wurde nichts geändert.") from e
+        raise UpdateError(tr("Die Datei ventoy.json auf dem Stick ist fehlerhaft. Es wurde nichts geändert.")) from e
     if not isinstance(data, dict):
-        raise UpdateError("Die Datei ventoy.json auf dem Stick hat einen unerwarteten Aufbau.")
+        raise UpdateError(tr("Die Datei ventoy.json auf dem Stick hat einen unerwarteten Aufbau."))
     return data
 
 
@@ -66,7 +67,7 @@ def _mkfs(path, label):
     exe = shutil.which("mkfs.ext4") or next((x for x in ("/usr/sbin/mkfs.ext4", "/sbin/mkfs.ext4")
                                              if os.path.exists(x)), None)
     if not exe:
-        raise UpdateError("Das Werkzeug mkfs.ext4 fehlt (Paket e2fsprogs).")
+        raise UpdateError(tr("Das Werkzeug mkfs.ext4 fehlt (Paket e2fsprogs)."))
     err = ""
     # Neue ext4-Funktionen abschalten, die ältere Live-Systeme nicht kennen
     for opts in (["-O", "^orphan_file,^metadata_csum_seed"], []):
@@ -74,7 +75,7 @@ def _mkfs(path, label):
         if r.returncode == 0:
             return
         err = r.stderr.strip()
-    raise UpdateError(f"Speicherbereich konnte nicht angelegt werden: {err}")
+    raise UpdateError(tr("Speicherbereich konnte nicht angelegt werden: {0}", err))
 
 
 def create(root, pid, image_rel, size, progress=None, cancel=None):
@@ -82,7 +83,7 @@ def create(root, pid, image_rel, size, progress=None, cancel=None):
     root, label = Path(root), SUPPORTED[pid][0]
     cfg = _read(root)   # zuerst prüfen, ob ventoy.json in Ordnung ist
     if stick.free_space(root) < size + 100 * MB:
-        raise UpdateError(f"Zu wenig Platz auf dem Stick: frei sind {stick.free_space(root) / 1e9:.1f} GB.")
+        raise UpdateError(tr("Zu wenig Platz auf dem Stick: frei sind {0} GB.", f'{stick.free_space(root) / 1000000000.0:.1f}'))
     dst = root / backend(pid).lstrip("/")
     dst.parent.mkdir(exist_ok=True)
     store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -94,11 +95,11 @@ def create(root, pid, image_rel, size, progress=None, cancel=None):
 
         def prog(step, done):
             if progress:
-                progress("Speicher anlegen, " + step, done, size)
+                progress((tr("Speicher anlegen,") + " ") + tr(step), done, size)
         try:
             move._copy(img, dst, size, img.stat().st_mtime, None, prog, cancel)
         except (OSError, move.SourceError) as e:
-            raise UpdateError(f"Speicher konnte nicht geschrieben werden: {e}") from e
+            raise UpdateError(tr("Speicher konnte nicht geschrieben werden: {0}", e)) from e
     entries = [e for e in cfg.get("persistence", []) if e.get("image") != image_rel and e.get("backend") != backend(pid)]
     # Ohne autosel/timeout fragt Ventoy bei jedem Start, ob mit oder ohne Speicher
     cfg["persistence"] = entries + [{"image": image_rel, "backend": backend(pid)}]

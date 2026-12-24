@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import stick, store
 from .updater import MB, Cancelled, UpdateError, drop_cache
+from .i18n import tr
 
 FOLDER = ".echtheitstest"
 BLOCK = 4 * 1024 * 1024
@@ -45,7 +46,7 @@ def capacity_test(root, serial, progress=None, cancel=None):
     cleanup(root)
     total, free = stick.usage(root)
     if free < MIN_FREE:
-        raise UpdateError("Zu wenig freier Platz für den Echtheitstest (mindestens 500 MB nötig).")
+        raise UpdateError(tr("Zu wenig freier Platz für den Echtheitstest (mindestens 500 MB nötig)."))
     used, nonce = total - free, int.from_bytes(os.urandom(8), "big")
     blocks = (free - RESERVE) // BLOCK
     folder, files, n, real, reason = root / FOLDER, [], 0, None, ""
@@ -64,7 +65,7 @@ def capacity_test(root, serial, progress=None, cancel=None):
                             if count % 8 == 0:
                                 os.fdatasync(f.fileno())
                                 if progress:
-                                    progress("Echtheitstest, Schreiben", n * BLOCK, blocks * BLOCK)
+                                    progress(tr("Echtheitstest, Schreiben"), n * BLOCK, blocks * BLOCK)
                         os.fsync(f.fileno())
                 except OSError as e:
                     if e.errno != errno.ENOSPC:
@@ -73,7 +74,7 @@ def capacity_test(root, serial, progress=None, cancel=None):
                 if count:
                     files.append((path, first, count))
                     if not _samples_ok(files, nonce):
-                        real, reason = used + n * BLOCK, "Daten gehen beim Beschreiben verloren"
+                        real, reason = used + n * BLOCK, tr("Daten gehen beim Beschreiben verloren")
             if real is None:
                 good = done = 0
                 for path, first, count in files:
@@ -85,13 +86,13 @@ def capacity_test(root, serial, progress=None, cancel=None):
                             good += f.read(BLOCK) == _data(nonce, first + i)
                             done += 1
                             if progress:
-                                progress("Echtheitstest, Lesen", done * BLOCK, n * BLOCK)
+                                progress(tr("Echtheitstest, Lesen"), done * BLOCK, n * BLOCK)
                 if good != done:
-                    real, reason = used + good * BLOCK, "Zurückgelesene Daten stimmen nicht"
+                    real, reason = used + good * BLOCK, tr("Zurückgelesene Daten stimmen nicht")
         except OSError as e:
             if e.errno in (errno.EROFS, errno.EACCES, errno.EPERM):
-                raise UpdateError(f"Auf diesen Stick kann nicht geschrieben werden: {e.strerror}") from e
-            real, reason = used + n * BLOCK, f"Der Stick meldet einen Fehler: {e.strerror or e}"
+                raise UpdateError(tr("Auf diesen Stick kann nicht geschrieben werden: {0}", e.strerror)) from e
+            real, reason = used + n * BLOCK, tr("Der Stick meldet einen Fehler: {0}", e.strerror or e)
     finally:
         cleanup(root)
     res = {"ok": real is None, "tested": n * BLOCK, "real": real, "reason": reason,
