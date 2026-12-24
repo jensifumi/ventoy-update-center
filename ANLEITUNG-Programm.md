@@ -222,6 +222,7 @@ Der Quellcode liegt auf GitHub im Repository `jensifumi/ventoy-update-center`. J
 | Status „Fehler“ bei einem Projekt | Maus auf den Status halten. Meist ist die Seite kurz nicht erreichbar oder wurde umgebaut. Später erneut prüfen; bleibt der Fehler, Eintrag in `catalog.json` anpassen |
 | „Prüfsumme stimmt nicht“ | Download war beschädigt oder unterbrochen und wurde verworfen. Einfach erneut installieren. Tritt es wiederholt auf, nicht weiter versuchen und Quelle prüfen |
 | „Zu wenig Platz“ | Vorher ungenutzte Dateien auf dem Stick löschen oder „Alte ISO-Version behalten“ ausschalten |
+| Starttest: kein Fenster zu sehen | Meist fehlt die Fensterausgabe von QEMU. CachyOS/Arch: `sudo pacman -S qemu-desktop edk2-ovmf`. Beim ganzen Stick zuerst nach dem Passwortfenster suchen, es kann verdeckt sein |
 | Passwortabfrage erscheint nicht | Paket `polkit` installiert? KDE bringt den Passwortdialog normalerweise mit. Notfalls Programm abmelden/anmelden |
 | Ventoy-Update meldet Fehler | Stick bleibt nutzbar, ISO-Dateien sind nicht betroffen. Ausgabe steht im Update-Verlauf (Eintrag „Ventoy-Update“) |
 | Secure Boot nach Update „NICHT erkannt“ | Stick neu einlesen. Bleibt es dabei, „Ventoy aktualisieren“ erneut ausführen. Die Erkennung prüft die Dateien `grubx64_real.efi` bzw. `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` auf VTOYEFI [Prüfverfahren zu bestätigen] |

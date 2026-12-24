@@ -4399,4 +4399,22 @@ TEXTS = {
         "复制路径",
         "パスをコピー",
     ),
+    "QEMU kann kein Fenster öffnen, die Fensterausgabe fehlt.": (
+        "QEMU cannot open a window, its window output is missing.",
+        "QEMU ne peut pas ouvrir de fenêtre, le module d'affichage manque.",
+        "QEMU 无法打开窗口，缺少窗口显示组件。",
+        "QEMUのウィンドウ表示用パッケージがないため、ウィンドウを開けません。",
+    ),
+    "Testfenster wird geöffnet …": (
+        "Opening the test window …",
+        "Ouverture de la fenêtre de test …",
+        "正在打开测试窗口 …",
+        "テスト用ウィンドウを開いています …",
+    ),
+    "Warte auf das Passwort. Das Abfragefenster kann hinter anderen Fenstern liegen.": (
+        "Waiting for the password. The prompt may be behind other windows.",
+        "En attente du mot de passe. La demande peut se trouver derrière d'autres fenêtres.",
+        "正在等待输入密码。密码窗口可能被其他窗口遮挡。",
+        "パスワードの入力を待っています。入力画面が他のウィンドウの後ろにある場合があります。",
+    ),
 }

@@ -27,6 +27,17 @@ def qemu():
     return shutil.which("qemu-system-x86_64")
 
 
+def display():
+    """Fensterausgabe von QEMU: 'gtk', 'sdl' oder None. Ohne sie liefe QEMU unsichtbar weiter (nur VNC)."""
+    if not qemu():
+        return None
+    try:
+        out = subprocess.run([qemu(), "-display", "help"], capture_output=True, text=True, timeout=20).stdout.split()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return next((d for d in ("gtk", "sdl") if d in out), None)
+
+
 def firmware():
     return next((f for f in FIRMWARE if all(os.path.isfile(x) for x in f)), None)
 
@@ -66,11 +77,11 @@ def _memory_mb():
     return max(1024, min(4096, total // 2))
 
 
-def command(path, as_disk, uefi_vars=None, extra=()):
+def command(path, as_disk, uefi_vars=None, extra=(), window="gtk"):
     """QEMU-Aufruf. as_disk: als USB-Stick anschließen (sonst als DVD). uefi_vars: Kopie der UEFI-Einstellungen."""
     f = str(path).replace(",", ",,")
     cmd = [qemu() or "qemu-system-x86_64", "-name", tr("Starttest"), "-m", str(_memory_mb()),
-           "-smp", str(max(1, min(4, os.cpu_count() or 1))), "-vga", "std", "-machine", "q35"]
+           "-smp", str(max(1, min(4, os.cpu_count() or 1))), "-vga", "std", "-machine", "q35", "-display", window]
     cmd += ["-enable-kvm", "-cpu", "host"] if has_kvm() else ["-cpu", "max"]
     if uefi_vars:
         cmd += ["-drive", f"if=pflash,format=raw,readonly=on,file={firmware()[0]}",
@@ -114,10 +125,13 @@ class ReadAccess:
                 pass
 
 
-def run(path, as_disk, uefi, cancel=None, extra=()):
+def run(path, as_disk, uefi, cancel=None, extra=(), opened=None):
     """Startet QEMU und wartet, bis das Fenster geschlossen wird. Gibt die Laufzeit in Sekunden zurück."""
     if not qemu():
         raise UpdateError(tr("QEMU ist nicht installiert."))
+    window = display()
+    if not window:
+        raise UpdateError(tr("QEMU kann kein Fenster öffnen, die Fensterausgabe fehlt.") + "\n" + install_hint())
     if uefi and not firmware():
         raise UpdateError(tr("Die UEFI-Firmware (OVMF) ist nicht installiert."))
     store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -128,9 +142,12 @@ def run(path, as_disk, uefi, cancel=None, extra=()):
             shutil.copyfile(firmware()[1], uvars)
         t0 = time.monotonic()
         with open(Path(tmp) / "ausgabe.txt", "w+", encoding="utf-8", errors="replace") as out:
-            p = subprocess.Popen(command(path, as_disk, uvars, extra), stdin=subprocess.DEVNULL, stdout=out,
+            p = subprocess.Popen(command(path, as_disk, uvars, extra, window), stdin=subprocess.DEVNULL, stdout=out,
                                  stderr=subprocess.STDOUT, env={**os.environ, "TMPDIR": tmp})
             while p.poll() is None:
+                if opened and time.monotonic() - t0 > 1:   # läuft noch, also ist das Fenster da
+                    opened()
+                    opened = None
                 if cancel and cancel():
                     p.terminate()
                     try:

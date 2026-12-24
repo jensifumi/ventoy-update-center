@@ -148,9 +148,11 @@ class VmDialog(TaskDialog):
                   + ("" if vmtest.has_kvm() else (" " + tr("<span style='color:#c77700'>Die Beschleunigung (KVM) ist nicht verfügbar, der Test "
         "läuft deshalb sehr langsam. Meist hilft es, die Virtualisierung im BIOS "
         "einzuschalten.</span>"))))
-        self.missing = not vmtest.qemu() or not vmtest.firmware()
+        self.window = vmtest.display()
+        self.missing = not self.window or not vmtest.firmware()
         if self.missing:
             self.text("<span style='color:#c77700'>" + (tr("Für den Starttest fehlt QEMU.") if not vmtest.qemu() else
+                      tr("QEMU kann kein Fenster öffnen, die Fensterausgabe fehlt.") if not self.window else
                       tr("Für den UEFI-Start fehlt OVMF.")) + tr("</span> Einmal in der Konsole ausführen, dann dieses Fenster neu öffnen:"))
             row = QHBoxLayout()
             cmd = QLineEdit(vmtest.install_hint())
@@ -164,7 +166,7 @@ class VmDialog(TaskDialog):
 
     def enable(self):
         super().enable()
-        self.go.setEnabled(self.worker is None and self.what.count() > 0 and bool(vmtest.qemu()))
+        self.go.setEnabled(self.worker is None and self.what.count() > 0 and bool(self.window))
 
     def begin(self):
         kind, path = self.what.currentData()
@@ -172,15 +174,19 @@ class VmDialog(TaskDialog):
         disk = self.main.disk
 
         def task(w):
+            def opened():
+                w.prog(tr("Das Testfenster ist offen. Schließ es, wenn du fertig bist."), None, None)
             if kind == "datei":
-                return vmtest.run(path, path.lower().endswith(".img"), uefi, w.is_cancelled)
+                return vmtest.run(path, path.lower().endswith(".img"), uefi, w.is_cancelled, opened=opened)
             now = stick.find_stick(disk["serial"])
             if not now or now["path"] != path:
                 raise updater.UpdateError(tr("Der Stick ist nicht mehr angeschlossen."))
             stick.unmount_all(now)   # damit das gestartete System einen sauberen Stand sieht
             with vmtest.ReadAccess(path):
-                return vmtest.run(path, True, uefi, w.is_cancelled)
-        self.start(task, self.ended, tr("Das Testfenster ist offen. Schließ es, wenn du fertig bist."))
+                w.prog(tr("Testfenster wird geöffnet …"), None, None)
+                return vmtest.run(path, True, uefi, w.is_cancelled, opened=opened)
+        self.start(task, self.ended, tr("Testfenster wird geöffnet …") if kind == "datei" else
+                   tr("Warte auf das Passwort. Das Abfragefenster kann hinter anderen Fenstern liegen."))
 
     def ended(self, sec):
         self.main.refresh_stick()
