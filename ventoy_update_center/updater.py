@@ -15,7 +15,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import stick, store
+from . import isoinfo, stick, store
 from .sources import UA, is_newer, version_key
 
 CHUNK = 4 * 1024 * 1024
@@ -281,6 +281,39 @@ def rate_speed(kind, mbs):
     return 2 if mbs >= green else 1 if mbs >= yellow else 0
 
 
+USB2_LIMIT = 28   # ab hier reizt ein Stick USB 2.0 praktisch aus (MB/s)
+
+
+def diagnose(s):
+    """Liegt es am Stick oder am Anschluss? s: gespeicherte Messung. Ergebnis: (Ursache, kurz, Erklärung).
+    Ursache: 'ok', 'stick', 'anschluss', 'beides' oder 'unklar'."""
+    write, read, port, usb = s["write"], s["read"], s.get("port"), s.get("usb")
+    slow = {k: rate_speed(k, v) < 2 for k, v in (("write", write), ("read", read))}
+    if not any(slow.values()):
+        return "ok", "keine Bremse", "Stick und Anschluss sind schnell."
+    if not port:
+        return "unklar", "unklar", "Bei der Messung war der Anschluss nicht bekannt. Bitte neu testen."
+    if port >= 5000:
+        return "stick", "am Stick", "Der Anschluss ist schnell genug (USB 3). Der Stick selbst ist die Bremse."
+    if port < 480:
+        return "anschluss", "am Anschluss", ("Die Verbindung ist extrem langsam (USB 1). Nimm einen anderen Anschluss "
+                                             "oder ein anderes Kabel. Bleibt es dabei, ist der Stick defekt.")
+    if usb and usb < 2.1:
+        return "stick", "am Stick", "Der Stick kann selbst nur USB 2.0. Ein anderer Anschluss macht ihn nicht schneller."
+    capped = {k: slow[k] and v >= USB2_LIMIT for k, v in (("write", write), ("read", read))}
+    own = "Er kann vermutlich USB 3" if usb else "Falls er USB 3 kann"
+    if slow["write"] and not capped["write"]:
+        text = (f"Das Schreiben ({write:.0f} MB/s) ist langsamer, als USB 2.0 erlaubt. Das liegt am Stick.")
+        if capped["read"]:
+            return "beides", "am Stick und am Anschluss", text + (" Das Lesen bremst der USB-2.0-Anschluss. "
+                                                                 "An USB 3 wird nur das Lesen deutlich schneller.")
+        return "stick", "am Stick", text
+    if any(capped.values()):
+        return "anschluss", "am Anschluss", ("Der Stick reizt den USB-2.0-Anschluss aus. " + own
+                                             + (". Teste ihn" if usb else ", teste ihn") + " an einem USB-3-Anschluss.")
+    return "stick", "am Stick", "Der Stick ist langsamer, als der Anschluss erlaubt."
+
+
 def drop_cache(path):
     """Datei aus dem Arbeitsspeicher werfen, damit das nächste Lesen wirklich vom Stick kommt."""
     try:
@@ -296,8 +329,12 @@ def save_speed(write, read, source, serial=None):
     serial = serial or store.load_config().get("stick_serial")
     if not serial:
         return
+    try:
+        port, usb = stick.port_info(stick.find_stick(serial))
+    except (stick.StickError, OSError, ValueError):
+        port = usb = None
     state = store.load_state()
-    state.setdefault("speed", {})[serial] = {"write": round(write, 1), "read": round(read, 1), "source": source,
+    state.setdefault("speed", {})[serial] = {"port": port, "usb": usb, "write": round(write, 1), "read": round(read, 1), "source": source,
                                              "time": time.strftime("%Y-%m-%d %H:%M")}
     store.save_state(state)
     store.log("geschwindigkeit", ergebnis="ok", schreiben_mb_s=round(write, 1), lesen_mb_s=round(read, 1),
@@ -425,6 +462,9 @@ def install_to_stick(root, project, version, local_file, file_hash, verified,
         backup.unlink(missing_ok=True)
     if old_path and old_path != target and old_path.exists() and not keep_old:
         old_path.unlink()
+    if old:
+        from . import persist
+        persist.follow_update(root, old["rel"], manifest[project["id"]]["rel"])
     update_menu(root, manifest)
     store.log("uebertragung", projekt=project["id"], version=version, datei=str(target.name),
               ergebnis="ok", alte_datei_entfernt=bool(old_path and old_path != target and not keep_old))
@@ -555,7 +595,39 @@ def scan_stick(root, catalog):
             result[p["id"]] = {"file": i["name"], "rel": i["rel"], "version": ver((i, m)) or "unbekannt",
                                "sha_status": "nicht geprüft (manuell kopiert)", "installed": None,
                                "size": i["size"]}
+    if "windows11" not in result and any(p["id"] == "windows11" for p in catalog):
+        used = {e["rel"] for e in result.values()} | {e.get("rel") for e in manifest.values()}
+        for i in sorted(images, key=lambda i: -i.get("mtime", 0)):
+            info = isoinfo.cached(root, i) if i["rel"] not in used and i["name"].lower().endswith(".iso") else {}
+            if info.get("product") == "Windows 11":
+                result["windows11"] = {"file": i["name"], "rel": i["rel"], "version": info["version"], "size": i["size"],
+                                       "sha_status": "nicht geprüft (manuell kopiert)", "installed": None}
+                break
     return result
+
+
+def found_images(root, installed):
+    """Startbare Dateien auf dem Stick, die zu keinem ausgewählten Programm gehören, mit erkanntem Inhalt."""
+    from .sources import all_projects
+    used = {e.get("rel") for e in installed.values()}
+    known = [(re.compile(p.get("filename_regex", "$^")), p) for p in all_projects()]
+    out = []
+    for i in stick.list_images(root):
+        if i["rel"] in used:
+            continue
+        info = isoinfo.cached(root, i)
+        name, version = isoinfo.describe(info, i["name"])
+        note = "Von Hand kopiert"
+        if info["kind"] != "windows":
+            for rx, p in known:
+                m = rx.match(i["name"])
+                if m:
+                    name, version = p["name"], m.groupdict().get("v") or "-"
+                    note = "Weitere Version auf dem Stick" if p["id"] in installed else "Auf dem Stick, nicht ausgewählt"
+                    break
+        out.append({"id": "fund-" + hashlib.sha1(i["rel"].encode()).hexdigest()[:10], "name": name, "folder": i["folder"],
+                    "version": version, "note": note, "rel": i["rel"], "size": i["size"], "label": info.get("label", "")})
+    return out
 
 
 # ---------------- Ventoy selbst ----------------

@@ -157,16 +157,22 @@ def usage(path):
     return u.total, u.free
 
 
-def port_speed(disk):
-    """Ausgehandelte USB-Geschwindigkeit in Mbit/s (480 = USB 2.0, 5000 und mehr = USB 3), sonst None."""
+def port_info(disk):
+    """(Verbindung in Mbit/s, USB-Version des Sticks). Verbindung: 480 = USB 2.0, 5000 und mehr = USB 3.
+    Version: Ein USB-3-Stick meldet an einem USB-2.0-Anschluss 2.1, ein reiner USB-2.0-Stick 2.0."""
     try:
         p = Path("/sys/class/block", Path(disk["path"]).name).resolve()
         for d in p.parents:
             if (d / "speed").is_file() and (d / "idVendor").is_file():
-                return float((d / "speed").read_text().strip())
+                ver = (d / "version").read_text().strip() if (d / "version").is_file() else ""
+                return float((d / "speed").read_text().strip()), float(ver) if ver else None
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return None
+    return None, None
+
+
+def port_speed(disk):
+    return port_info(disk)[0]
 
 
 def ensure_folders(root):
@@ -175,17 +181,21 @@ def ensure_folders(root):
 
 
 def list_images(root):
+    """Alle startbaren Dateien, egal in welchem Ordner. Ventoy zeigt sie auch alle im Startmenü."""
     root = Path(root)
     out = []
-    base = root / "ISO"
-    if not base.exists():
-        return out
-    for dirpath, _dirs, files in os.walk(base):
+    for dirpath, dirs, files in os.walk(root):
+        if Path(dirpath) == root:
+            dirs[:] = [d for d in dirs if not d.startswith((".", "$")) and d.lower() not in (
+                "ventoy", "persistence", "system volume information", "lost+found")]
         for name in files:
             if name.lower().endswith(ISO_EXT):
                 p = Path(dirpath) / name
+                if name.startswith(".") or not p.is_file():
+                    continue
                 out.append({"rel": "/" + str(p.relative_to(root)), "name": name,
-                            "folder": p.parent.name, "size": p.stat().st_size})
+                            "folder": p.parent.name, "size": p.stat().st_size,
+                            "mtime": p.stat().st_mtime})
     return out
 
 

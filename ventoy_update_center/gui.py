@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from . import __version__, core, icons, sources, stick, store, updater
+from . import __version__, core, icons, sources, stick, store, transfer, updater
 
 COLS = ["", "Name", "Ordner", "Installiert", "Verfügbar", "Größe", "Status", "Fortschritt", "Offizielle Quelle",
         "Prüfsumme", "Secure Boot"]
@@ -189,6 +189,7 @@ class MainWindow(QMainWindow):
         g.addWidget(self.space, 5, 1, 1, 3)
         g.addWidget(QLabel("<b>Geschwindigkeit:</b>"), 6, 0)
         self.speed = QLabel()
+        self.speed.setWordWrap(True)
         self.speed.setToolTip("Rot: langsam, Gelb: mittel, Grün: schnell. Der schlechtere Wert zählt.\n"
                               + "\n".join(f"{n}: Gelb ab {updater.SPEED_LIMITS[k][0]} MB/s, "
                                           f"Grün ab {updater.SPEED_LIMITS[k][1]} MB/s"
@@ -249,6 +250,14 @@ class MainWindow(QMainWindow):
         srow.addWidget(b)
         self.buttons["dlsel"] = b
         srow.addStretch(1)
+        for key, text, tip, fn in (
+                ("vm", "Starttest …", "Stick oder ISO in einem Fenster starten, ohne Neustart.", self.do_vmtest),
+                ("persist", "Live-Speicher …", "Live-System anlegen, das Einstellungen behält.", self.do_persist)):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(fn)
+            srow.addWidget(b)
+            self.buttons[key] = b
         b = QPushButton("Zwischenspeicher aufräumen …")
         b.setToolTip(f"Heruntergeladene Dateien auf diesem Rechner löschen:\n{store.DOWNLOAD_DIR}")
         b.clicked.connect(self.do_clean_cache)
@@ -297,12 +306,16 @@ class MainWindow(QMainWindow):
         self._act(f, "ISO manuell hinzufügen …", self.do_manual_import)
         self._act(f, "Software-Liste als Datei bearbeiten …", self.edit_list_file)
         self._act(f, "Einstellungen …", self.show_settings)
+        self._act(f, "Auswahl und eigene Projekte speichern …", self.do_export)
+        self._act(f, "Auswahl und eigene Projekte laden …", self.do_import)
         f.addSeparator()
         self._act(f, "Beenden", self.close)
         s = m.addMenu("&Stick")
         self._act(s, "Ersteinrichtung (Ventoy installieren) …", self.do_setup)
         self._act(s, "Vorhandenen Ventoy-Stick zuordnen …", self.do_assign)
-        self._act(s, "Auf anderen Stick umziehen …", self.do_move)
+        self._act(s, "Auf anderen Stick umziehen, Reserve, Echtheitstest …", self.do_move)
+        self._act(s, "Starttest …", self.do_vmtest)
+        self._act(s, "Live-System mit Speicher …", self.do_persist)
         self._act(s, "Stick neu einlesen", self.refresh_stick)
         h = m.addMenu("&Hilfe")
         self._act(h, "Bedienungsanleitung öffnen", self.open_manual)
@@ -484,7 +497,7 @@ class MainWindow(QMainWindow):
         self.table.blockSignals(True)
         for r in range(self.table.rowCount()):
             it = self.table.item(r, 0)
-            if it:
+            if it and it.flags() & Qt.ItemIsUserCheckable:
                 yes = on and (only is None or it.data(Qt.UserRole) in only)
                 it.setCheckState(Qt.Checked if yes else Qt.Unchecked)
         self.table.blockSignals(False)
@@ -538,6 +551,7 @@ class MainWindow(QMainWindow):
                 self.installed = updater.scan_stick(self.root, self.catalog)
                 self.state = store.load_state()
                 self.state["stick_snapshot"] = self.installed
+                self.state["found_snapshot"] = updater.found_images(self.root, self.installed)
                 store.save_state(self.state)
             except stick.StickError as e:
                 self.log(str(e))
@@ -599,6 +613,11 @@ class MainWindow(QMainWindow):
         if s:
             mins = 5000 / max(s["write"], 0.1) / 60
             dur = "unter 1 Minute" if mins < 1 else f"etwa {mins:.0f} Min."
+            cause, short, why = updater.diagnose(s)
+            if cause not in ("ok", "unklar"):
+                usb = f"<span style='color:#c77700'><b>Liegt {short}:</b></span> {why}"
+            elif cause == "unklar":
+                usb += (". " if usb else "") + why
             text = (f"<b>{('Langsam', 'Mittel', 'Schnell')[level]}</b>: Schreiben {s['write']:.0f} MB/s, "
                     f"Lesen {s['read']:.0f} MB/s. 5 GB schreiben: {dur} ({s['source']}, {s['time']})")
         else:
@@ -636,6 +655,77 @@ class MainWindow(QMainWindow):
         self.state = store.load_state()
         self.refresh_stick()
 
+    def _task_running(self):
+        if self.thread and self.thread.isRunning():
+            QMessageBox.information(self, "Bitte warten", "Es läuft bereits eine Aufgabe.")
+            return True
+        return False
+
+    def do_vmtest(self):
+        from .extras_dialogs import VmDialog
+        if self._task_running():
+            return
+        self.refresh_stick()
+        dlg = VmDialog(self)
+        dlg.exec()
+        dlg.deleteLater()
+        self.refresh_stick()
+
+    def do_persist(self):
+        from .extras_dialogs import PersistDialog
+        if self._task_running():
+            return
+        self.refresh_stick()
+        if not self.root:
+            QMessageBox.warning(self, "Stick fehlt", "Der zugeordnete Ventoy-Stick ist nicht angeschlossen.")
+            return
+        dlg = PersistDialog(self)
+        dlg.exec()
+        dlg.deleteLater()
+        self.refresh_stick()
+
+    def do_export(self):
+        from .extras_dialogs import default_file
+        path = QFileDialog.getSaveFileName(self, "Auswahl und eigene Projekte speichern", default_file(),
+                                           "Einstellungen (*.json)")[0]
+        if not path:
+            return
+        try:
+            d = transfer.export(path)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Nicht gespeichert", str(e))
+            return
+        self.log(f"Gespeichert: {len(d['auswahl'])} ausgewählte Programme, {len(d['eigene_projekte'])} eigene Projekte.")
+
+    def do_import(self):
+        if self._task_running():
+            return
+        path = QFileDialog.getOpenFileName(self, "Auswahl und eigene Projekte laden", str(Path.home()),
+                                           "Einstellungen (*.json)")[0]
+        if not path:
+            return
+        try:
+            d = transfer.read(path)
+            own = "".join(f"\n• {e['name']}: {e.get('homepage') or 'ohne Link'}" for e in d["eigene_projekte"][:15])
+            txt = (f"Ausgewählte Programme in der Datei: {len(d['auswahl'])}. Sie ersetzen deine jetzige Auswahl.\n"
+                   f"Eigene Projekte: {len(d['eigene_projekte'])}{own}\n\nDie Links stammen vom Ersteller der Datei. "
+                   "Lade nur Dateien von Leuten, denen du vertraust.\n\nVom Stick wird dabei nichts gelöscht. "
+                   "Übernehmen?")
+            if QMessageBox.question(self, "Einstellungen laden?", txt) != QMessageBox.Yes:
+                return
+            unknown = transfer.apply(d)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Nicht geladen", str(e))
+            return
+        self.cfg = store.load_config()
+        self.catalog = sources.active_projects(self.cfg)
+        ok, err = core.set_weekly_timer(self.cfg["weekly_check"]) if d["einstellungen"].get("weekly_check") else (True, "")
+        if not ok:
+            self.log("Wöchentliche Prüfung konnte nicht eingeschaltet werden: " + err)
+        self.refresh_stick()
+        self.log("Einstellungen geladen." + (f" Unbekannt und übersprungen: {', '.join(unknown)}" if unknown else ""))
+        self.do_check()
+
     def _speed_done(self, res):
         self.log(f"Geschwindigkeit: Schreiben {res[0]:.0f} MB/s, Lesen {res[1]:.0f} MB/s.")
         self.refresh_stick()
@@ -669,7 +759,8 @@ class MainWindow(QMainWindow):
     def fill_table(self):
         results = self.state.get("check_results", {})
         keep = set(self.selected_ids())  # Häkchen beim Neuaufbau erhalten
-        self.table.setRowCount(len(self.catalog))
+        found = self.state.get("found_snapshot") or []
+        self.table.setRowCount(len(self.catalog) + len(found))
         n_upd = 0
         n_ok = n_unv = 0
         for r, p in enumerate(self.catalog):
@@ -720,6 +811,24 @@ class MainWindow(QMainWindow):
                 if c == 10:
                     it.setToolTip(v)
                 self.table.setItem(r, c, it)
+        for r, e in enumerate(found, len(self.catalog)):   # von Hand kopierte Dateien, nur zur Anzeige
+            cb = QTableWidgetItem()
+            cb.setFlags(Qt.ItemIsEnabled)
+            cb.setIcon(self.icons.get({"id": e["id"], "name": e["name"]}))
+            self.table.setItem(r, 0, cb)
+            bar = QProgressBar()
+            self._set_bar(bar, "stick", 100, "Auf dem Stick")
+            self.table.setCellWidget(r, 7, bar)
+            tip = f"Datei: {e['rel']}" + (f"\nBezeichnung in der ISO: {e['label']}" if e["label"] else "")
+            for c, v in ((1, e["name"]), (2, e["folder"]), (3, e["version"]), (4, "-"), (5, size_text(e["size"])),
+                         (6, e["note"]), (8, e["rel"]), (9, "nicht geprüft"), (10, "unbekannt")):
+                it = QTableWidgetItem(v)
+                it.setToolTip(tip)
+                if c == 5:
+                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if c == 6:
+                    it.setForeground(QColor("#555"))
+                self.table.setItem(r, c, it)
         self.icons.load_missing(self.catalog)
         self.lbl["upd"].setText(str(n_upd))
         self.lbl["integ"].setText(f"{n_ok} geprüft, {n_unv} ohne offizielle Prüfsumme")
@@ -748,7 +857,7 @@ class MainWindow(QMainWindow):
         self.table.blockSignals(True)
         for r in range(self.table.rowCount()):
             it = self.table.item(r, 0)
-            if it and it.data(Qt.UserRole) == pid:
+            if it and pid and it.data(Qt.UserRole) == pid:
                 it.setIcon(self.icons.get(self.project(pid)))
         self.table.blockSignals(False)
         self.table.viewport().update()
@@ -792,7 +901,8 @@ class MainWindow(QMainWindow):
                 or next(p for p in sources.all_projects(self.cfg) if p["id"] == pid))
 
     def open_source(self, row, _col):
-        QDesktopServices.openUrl(QUrl(self.catalog[row]["homepage"]))
+        if row < len(self.catalog):
+            QDesktopServices.openUrl(QUrl(self.catalog[row]["homepage"]))
 
     def open_manual(self):
         doc = Path(__file__).resolve().parent.parent / "ANLEITUNG-Programm.md"
@@ -1341,7 +1451,8 @@ class MainWindow(QMainWindow):
                  "ventoy_install": "Ventoy-Installation", "ventoy_update": "Ventoy-Update",
                  "stickpruefung": "Stick-Überprüfung", "aufraeumen": "Zwischenspeicher aufgeräumt",
                  "geschwindigkeit": "Geschwindigkeit gemessen",
-                 "umzug": "Umzug auf neuen Stick", "stick_verworfen": "Stick verworfen"}
+                 "umzug": "Umzug auf neuen Stick", "stick_verworfen": "Stick verworfen",
+                 "echtheit": "Echtheitstest", "speicher": "Live-Speicher"}
         for r, e in enumerate(rows):
             details = {k: v for k, v in e.items() if k not in ("zeit", "ereignis", "ergebnis", "ausgabe", "details")}
             for c, val in enumerate([e.get("zeit"), names.get(e.get("ereignis"), e.get("ereignis")),

@@ -11,7 +11,7 @@ from pathlib import Path
 from . import stick, store, updater
 from .updater import CHUNK, MB, SYNC_STEP, Cancelled, UpdateError
 
-SKIP_TOP = re.compile(r"^(System Volume Information|\$RECYCLE\.BIN|lost\+found|\.Trash.*|\.geschwindigkeitstest\.tmp)$", re.I)
+SKIP_TOP = re.compile(r"^(System Volume Information|\$RECYCLE\.BIN|lost\+found|\.Trash.*|\.geschwindigkeitstest\.tmp|\.echtheitstest)$", re.I)
 RESERVE = 50 * MB
 FAT_LIMIT = 4 * 1024 ** 3 - 1
 
@@ -35,7 +35,7 @@ def list_files(root):
     files, dirs = [], []
 
     def fail(e):
-        raise UpdateError(f"Der alte Stick ist nicht vollständig lesbar: {e}")
+        raise UpdateError(f"Der bisherige Stick ist nicht vollständig lesbar: {e}")
     for dp, dn, fn in os.walk(root, onerror=fail):
         top = Path(dp) == root
         dn[:] = sorted(d for d in dn if not (top and SKIP_TOP.match(d)) and not (Path(dp) / d).is_symlink())
@@ -49,8 +49,9 @@ def list_files(root):
     return files, dirs
 
 
-def plan(src, dst=None):
-    """Was ist zu tun? dst=None: neuer Stick wird erst noch eingerichtet."""
+def plan(src, dst=None, mirror=False):
+    """Was ist zu tun? dst=None: neuer Stick wird erst noch eingerichtet.
+    mirror: Reserve abgleichen, dabei vom Programm verwaltete Dateien entfernen, die es auf dem ersten nicht mehr gibt."""
     files, dirs = list_files(src)
     files = [f for f in files if f[0] != stick.MANIFEST]   # wird am Ende passend neu geschrieben
     todo, same, replace, freed = [], [], [], 0
@@ -58,17 +59,26 @@ def plan(src, dst=None):
         t = Path(dst) / rel if dst else None
         if t and t.is_file():
             st = t.stat()
-            if st.st_size == size and abs(st.st_mtime - mtime) <= 2:
+            # Speicher von Live-Systemen ändert sich beim Benutzen, ohne dass sich das Datum ändert
+            if st.st_size == size and not rel.startswith("persistence/") and abs(st.st_mtime - mtime) <= 2:
                 same.append(rel)   # aus einem abgebrochenen Umzug, dort schon kontrolliert
                 continue
             replace.append(rel)
             freed += st.st_size
         todo.append((rel, size, mtime))
     todo.sort(key=lambda x: x[1])
+    drop, have = [], {f[0] for f in files}
+    if dst and mirror:
+        for e in stick.read_manifest(dst).values():
+            rel = str(e.get("rel", "")).lstrip("/")
+            f = Path(dst) / rel
+            if rel.startswith("ISO/") and ".." not in Path(rel).parts and rel not in have and f.is_file():
+                drop.append(rel)
+                freed += f.stat().st_size
     need = sum(s for _, s, _ in todo)
     # Ersetzt wird erst nach der Kontrolle, deshalb muss die größte Datei zusätzlich Platz haben
     largest = max((s for r, s, _ in todo if r in set(replace)), default=0)
-    return {"todo": todo, "same": same, "replace": replace, "dirs": dirs, "bytes": need,
+    return {"todo": todo, "same": same, "replace": replace, "dirs": dirs, "bytes": need, "drop": drop,
             "space": max(need - freed + largest, 0) + RESERVE}
 
 
@@ -92,7 +102,7 @@ def _copy(src, dst, size, mtime, expected, prog, cancel):
     try:
         fin = open(src, "rb")
     except OSError as e:
-        raise SourceError(f"auf dem alten Stick nicht lesbar ({e.strerror})") from e
+        raise SourceError(f"auf dem bisherigen Stick nicht lesbar ({e.strerror})") from e
     try:
         with fin, open(part, "wb") as out:
             done = unsynced = 0
@@ -102,7 +112,7 @@ def _copy(src, dst, size, mtime, expected, prog, cancel):
                 try:
                     b = fin.read(CHUNK)
                 except OSError as e:
-                    raise SourceError(f"auf dem alten Stick nicht lesbar ({e.strerror})") from e
+                    raise SourceError(f"auf dem bisherigen Stick nicht lesbar ({e.strerror})") from e
                 if not b:
                     break
                 h.update(b)
@@ -117,9 +127,9 @@ def _copy(src, dst, size, mtime, expected, prog, cancel):
             out.flush()
             os.fsync(out.fileno())
         if done != size:
-            raise SourceError("auf dem alten Stick unvollständig")
+            raise SourceError("auf dem bisherigen Stick unvollständig")
         if expected and h.hexdigest() != expected:
-            raise SourceError("auf dem alten Stick beschädigt (Prüfsumme stimmt nicht)")
+            raise SourceError("auf dem bisherigen Stick beschädigt (Prüfsumme stimmt nicht)")
         updater.drop_cache(part)
         if updater.sha256_file(part, lambda d, _t: prog("Kontrolle", d), cancel) != h.hexdigest():
             raise UpdateError(f"{dst.name} wurde auf dem neuen Stick fehlerhaft geschrieben. "
@@ -142,6 +152,8 @@ def copy_all(src, dst, pl, progress=None, cancel=None):
     sums = {e["rel"].lstrip("/"): e.get("sha256") for e in manifest.values() if e.get("rel")}
     bad, ok = [], 0
     try:
+        for rel in pl.get("drop", []):
+            (dst / rel).unlink(missing_ok=True)
         for d in pl["dirs"]:
             (dst / d).mkdir(parents=True, exist_ok=True)
         rest = pl["bytes"]
@@ -158,7 +170,7 @@ def copy_all(src, dst, pl, progress=None, cancel=None):
                 try:
                     os.listdir(src / "ISO")
                 except OSError:
-                    raise UpdateError("Der alte Stick ist nicht mehr erreichbar. Steck ihn neu ein und starte den "
+                    raise UpdateError("Der bisherige Stick ist nicht mehr erreichbar. Steck ihn neu ein und starte den "
                                       "Umzug noch einmal, fertige Dateien werden übersprungen.") from e
                 bad.append(f"{rel}: {e}")
                 store.log("fehler", ursache=f"Umzug: {rel}: {e}")
@@ -175,7 +187,7 @@ def copy_all(src, dst, pl, progress=None, cancel=None):
     except OSError as e:
         why = "Der neue Stick ist voll." if e.errno == errno.ENOSPC else \
             f"Der neue Stick meldet einen Fehler: {e.strerror or e}"
-        raise UpdateError(why + " Der alte Stick ist unverändert und bleibt eingestellt.") from e
+        raise UpdateError(why + " Der bisherige Stick ist unverändert und bleibt eingestellt.") from e
     store.log("umzug", ergebnis="ok" if not bad else f"{len(bad)} Datei(en) nicht lesbar", kopiert=ok,
               schon_vorhanden=len(pl["same"]))
     return {"ok": ok, "same": len(pl["same"]), "bad": bad}
@@ -205,10 +217,18 @@ def restore_rejected():
     store.save_config(cfg)
 
 
+def mark_reserve(disk):
+    cfg = store.load_config()
+    cfg.setdefault("reserve_sticks", {})[disk["serial"]] = time.strftime("%Y-%m-%d %H:%M")
+    (cfg.get("rejected_sticks") or {}).pop(disk["serial"], None)
+    store.save_config(cfg)
+
+
 def assign(disk):
     """Ab jetzt verwaltet das Programm diesen Stick."""
     cfg = store.load_config()
     cfg.update(stick_serial=disk["serial"], stick_model=f"{disk['vendor']} {disk['model']}".strip(),
                stick_size=disk["size"])
+    (cfg.get("reserve_sticks") or {}).pop(disk["serial"], None)
     (cfg.get("rejected_sticks") or {}).pop(disk["serial"], None)
     store.save_config(cfg)

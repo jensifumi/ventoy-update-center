@@ -132,7 +132,29 @@ Knopf **Auf anderen Stick umziehen** (oben im Status, auch im Menü **Stick**):
 
 Kopiert werden alle Dateien der ISO-Partition samt Ventoy-Menü. Jede Datei wird auf dem neuen Stick geprüft. Danach verwendet das Programm den neuen Stick. Der alte wird nur gelesen und bleibt unverändert. Einen abgebrochenen Umzug einfach neu starten, fertige Dateien werden übersprungen.
 
+**Woran liegt es?** Bei jeder Messung merkt sich das Programm den Anschluss und bewertet, ob der Stick oder der Anschluss bremst. Ein USB-3-Stick an einem USB-2.0-Anschluss wird erkannt, dann lohnt ein neuer Test an USB 3.
+
+**Echtheit prüfen**: füllt den freien Platz komplett, liest alles zurück und leert ihn wieder. So fallen Sticks auf, die weniger Speicher haben, als sie angeben. Dauert je nach Stick Minuten bis Stunden. Auf einem gefälschten Stick können dabei vorhandene Dateien kaputtgehen, deshalb vorher sichern. Der aktuell verwendete Stick lässt sich nicht prüfen.
+
+**Als Reserve abgleichen**: bringt einen zweiten Stick auf den Stand des aktuellen und kopiert nur Geändertes. Veraltete Dateien, die das Programm dort selbst angelegt hat, werden gelöscht, andere bleiben. Der aktuelle Stick bleibt eingestellt.
+
 Beschädigte Dateien des alten Sticks werden gemeldet und nicht mitgenommen. Sticks ohne eigene Seriennummer oder mit doppelter Seriennummer lehnt das Programm ab, weil sie verwechselt werden könnten.
+
+## 5b. Starttest
+
+Knopf **Starttest**: startet den ganzen Stick mit Ventoy-Menü oder eine einzelne ISO in einem Fenster, ohne Neustart. Auf den Stick wird nichts geschrieben. Für den ganzen Stick fragt das System einmal nach dem Passwort, das Leserecht endet mit dem Test. Benötigt QEMU und OVMF, das Programm zeigt den passenden Befehl zum Installieren. Nicht getestet werden Secure Boot und die echte Hardware.
+
+## 5c. Live-System mit Speicher
+
+Knopf **Live-Speicher**: legt für ein Live-System einen Speicher auf dem Stick an, damit Einstellungen und Dateien den Neustart überstehen. Ventoy fragt beim Start, ob mit oder ohne Speicher gestartet wird. Geeignet: Linux Mint, Ubuntu und Varianten, Arch, CachyOS, EndeavourOS, MX Linux, Fedora (dort zusätzlich die Startoption `selinux=0`). Der Speicher ist **nicht verschlüsselt**. Nach einem Update der ISO bleibt er erhalten, passt aber nicht immer zur neuen Version. Dann ohne Speicher starten oder neu anlegen.
+
+## 5d. Von Hand kopierte Dateien
+
+Das Programm findet startbare Dateien in allen Ordnern des Sticks. Bei Windows liest es Version, Sprache und Build aus der ISO, egal wie die Datei heißt. Windows 11 erscheint in der normalen Zeile, wenn es ausgewählt ist, alles andere am Ende der Tabelle als „Von Hand kopiert“. Solche Dateien werden nur angezeigt, nicht verändert und nicht automatisch aktualisiert.
+
+## 5e. Auswahl und eigene Projekte mitnehmen
+
+Menü **Datei → Auswahl und eigene Projekte speichern** bzw. **laden**. Die Datei enthält die ausgewählten Programme, eigene Projekte und die Einstellungen, aber keine Stick-Zuordnung und keine eigenen ISO-Dateien. Nur Dateien von Leuten laden, denen du vertraust.
 
 ## 6. Sicherheit
 

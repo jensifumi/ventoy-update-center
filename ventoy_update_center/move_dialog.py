@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from . import move, stick, store, updater
+from . import genuine, move, stick, store, updater
 from .gui import GB, RateMeter, Worker, duration_text, progress_text, size_text
 
 LEVELS = (("● Langsam", "#d32f2f"), ("● Mittel", "#c77700"), ("● Schnell", "#2e7d32"))
@@ -20,12 +20,13 @@ class MoveWorker(Worker):
 
 
 class MoveDialog(QDialog):
-    COLS = ["Stick", "Größe", "Anschluss", "Schreiben", "Lesen", "Bewertung", "Vergleich beim Schreiben"]
+    COLS = ["Stick", "Größe", "Anschluss", "Schreiben", "Lesen", "Bewertung", "Woran liegt es?", "Echtheit",
+            "Vergleich beim Schreiben"]
 
     def __init__(self, main):
         super().__init__(main)
         self.setWindowTitle("Auf anderen Stick umziehen")
-        self.resize(1020, 600)
+        self.resize(1240, 620)
         self.thread = self.worker = None
         self.disks, self.moved = [], False
         self.sig = None
@@ -50,9 +51,14 @@ class MoveDialog(QDialog):
         v.addWidget(self.hint)
         row = QHBoxLayout()
         self.b_test = QPushButton("Geschwindigkeit testen")
-        self.b_drop = QPushButton("Zu langsam: verwerfen und auswerfen")
+        self.b_real = QPushButton("Echtheit prüfen …")
+        self.b_real.setToolTip("Hat der Stick wirklich so viel Speicher, wie er angibt? Dauert lange.")
+        self.b_drop = QPushButton("Verwerfen und auswerfen")
         self.b_move = QPushButton("Auf diesen Stick umziehen …")
-        for b, fn in ((self.b_test, self.test), (self.b_drop, self.drop), (self.b_move, self.move_to)):
+        self.b_sync = QPushButton("Als Reserve abgleichen …")
+        self.b_sync.setToolTip("Bringt diesen Stick auf den Stand des aktuellen. Der aktuelle bleibt eingestellt.")
+        for b, fn in ((self.b_test, self.test), (self.b_real, self.check_real), (self.b_drop, self.drop),
+                      (self.b_move, self.move_to), (self.b_sync, lambda: self.move_to(reserve=True))):
             b.clicked.connect(fn)
             b.setAutoDefault(False)
             row.addWidget(b)
@@ -109,11 +115,12 @@ class MoveDialog(QDialog):
             return
         cfg = store.load_config()
         self.current_serial = cfg.get("stick_serial")
-        rej, speed = move.rejected(), store.load_state().get("speed") or {}
+        rej, state = move.rejected(), store.load_state()
+        speed, real, reserve = state.get("speed") or {}, state.get("genuine") or {}, cfg.get("reserve_sticks") or {}
         disks = [d for d in disks if d["serial"] not in rej or d["serial"] == self.current_serial]
         disks.sort(key=lambda d: d["serial"] != self.current_serial)
         ports = [stick.port_speed(d) for d in disks]
-        sig = repr([(d["path"], d["serial"], d["is_ventoy"], p) for d, p in zip(disks, ports)]) + repr(rej) + repr(speed)
+        sig = repr([(d["path"], d["serial"], d["is_ventoy"], p) for d, p in zip(disks, ports)]) + repr((rej, speed, real, reserve))
         if sig == self.sig and not force:
             return
         self.sig = sig
@@ -134,14 +141,25 @@ class MoveDialog(QDialog):
                 q = s["write"] / max(ref["write"], 0.1)
                 cmp_ = (f"{q:.1f}-mal so schnell".replace(".", ",") if q >= 1.15 else
                         "etwa gleich schnell" if q >= 0.87 else "langsamer als der aktuelle")
+                if s.get("port") != ref.get("port") and "ok" not in (updater.diagnose(s)[0], updater.diagnose(ref)[0]):
+                    cmp_ += ", aber anderer Anschluss"
+            if d["serial"] in reserve and not cur:
+                cmp_ = f"Reserve, Stand {reserve[d['serial']]}" + ("" if cmp_ == "-" else f"; {cmp_}")
+            g = real.get(d["serial"])
             vals = [name + (" (aktuell)" if cur else "") + f", Serien-Nr. {d['serial'] or 'keine'}",
                     size_text(d["size"]), "-" if not port else "USB 3" if port >= 5000 else "nur USB 2.0",
                     f"{s['write']:.0f} MB/s" if s else "-", f"{s['read']:.0f} MB/s" if s else "-",
-                    LEVELS[level][0] if s else "nicht getestet", cmp_]
+                    LEVELS[level][0] if s else "nicht getestet",
+                    updater.diagnose(s)[1] if s else "-",
+                    "nicht geprüft" if not g else "echt" if g["ok"] else f"NICHT ECHT, etwa {size_text(g['real'])}", cmp_]
             for c, t in enumerate(vals):
                 it = QTableWidgetItem(t)
                 if c == 5 and s:
                     it.setForeground(QColor(LEVELS[level][1]))
+                if c == 6 and s:
+                    it.setToolTip(updater.diagnose(s)[2])
+                if c == 7 and g and not g["ok"]:
+                    it.setForeground(QColor("#d32f2f"))
                 self.table.setItem(r, c, it)
         others = [r for r, d in enumerate(disks) if d["serial"] != self.current_serial]
         # Neu eingesteckter Stick wird markiert, sonst bleibt die Auswahl
@@ -180,7 +198,9 @@ class MoveDialog(QDialog):
         b, new = self.busy(), bool(d) and d["serial"] != self.current_serial
         self.b_test.setEnabled(bool(d) and bool(d["serial"]) and not b)
         self.b_drop.setEnabled(new and bool(d["serial"]) and not b)
-        self.b_move.setEnabled(new and bool(d["serial"]) and bool(src) and not b)
+        for x in (self.b_move, self.b_sync):
+            x.setEnabled(new and bool(d["serial"]) and bool(src) and not b)
+        self.b_real.setEnabled(new and bool(d["serial"]) and not b)
         self.b_back.setEnabled(not b)
         self.b_close.setEnabled(not b)
         self.b_cancel.setEnabled(b)
@@ -192,7 +212,9 @@ class MoveDialog(QDialog):
         elif d and not d["serial"]:
             t = "Dieser Stick meldet keine Seriennummer und kann deshalb nicht verwendet werden."
         else:
-            t = ""
+            s = (store.load_state().get("speed") or {}).get(d["serial"]) if d else None
+            cause, short, why = updater.diagnose(s) if s else ("ok", "", "")
+            t = "" if cause == "ok" else why if cause == "unklar" else f"Liegt {short}: {why}"
         self.hint.setText(f"<span style='color:#c77700'>{t}</span>" if t else "")
 
     # ---------- Aufgaben ----------
@@ -304,10 +326,58 @@ class MoveDialog(QDialog):
         lv = min(updater.rate_speed("write", res[0]), updater.rate_speed("read", res[1]))
         self.log(f"Ergebnis: {LEVELS[lv][0][2:]}. Schreiben {res[0]:.0f} MB/s, Lesen {res[1]:.0f} MB/s.")
 
+    # ---------- Echtheit ----------
+    def check_real(self):
+        d = self.selected()
+        if not d or d["serial"] == self.current_serial:
+            return
+        why = self._problem(d)
+        if why:
+            QMessageBox.warning(self, "Stick nicht verwendbar", why)
+            return
+        try:
+            root = move.test_mount(d)
+            if not root:
+                raise stick.StickError("Auf dem Stick ist kein lesbares Dateisystem. Teste zuerst die Geschwindigkeit, "
+                                       "dabei kann er eingerichtet werden.")
+            free = stick.free_space(root)
+        except (stick.StickError, OSError) as e:
+            QMessageBox.warning(self, "Nicht möglich", str(e))
+            return
+        s = (store.load_state().get("speed") or {}).get(d["serial"])
+        dur = duration_text(free / 1e6 / max(s["write"], 0.1) + free / 1e6 / max(s["read"], 0.1)) if s else \
+            "unbekannt, vorher die Geschwindigkeit testen"
+        if QMessageBox.warning(
+                self, "Echtheit prüfen?", f"{d['vendor']} {d['model']}, {size_text(d['size'])}\n\nDer freie Platz "
+                f"({size_text(free)}) wird komplett beschrieben, zurückgelesen und wieder geleert.\nDauer: {dur}\n\n"
+                "WICHTIG: Ist der Stick gefälscht, können dabei Dateien kaputtgehen, die schon darauf liegen. "
+                "Sichere sie vorher.\n\nPrüfung starten?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        self.log("Echtheitstest läuft …")
+        self._run(lambda w: genuine.capacity_test(root, d["serial"], w.prog, w.is_cancelled), self._real_done)
+
+    def _real_done(self, r):
+        if r["ok"]:
+            self.log(f"Echtheitstest bestanden, {size_text(r['tested'])} geprüft.")
+            QMessageBox.information(self, "Echtheit", f"Alles in Ordnung. {size_text(r['tested'])} wurden geschrieben "
+                                    "und fehlerfrei zurückgelesen.")
+        else:
+            self.log("Echtheitstest NICHT bestanden.")
+            QMessageBox.warning(self, "Stick gefälscht oder defekt", f"{r['reason']}.\n\nVerlässlich nutzbar sind "
+                                f"höchstens etwa {size_text(r['real'])}. Benutze diesen Stick nicht, gib ihn zurück. "
+                                "Dateien darauf können beschädigt sein.")
+
     # ---------- Verwerfen ----------
     def drop(self):
         d = self.selected()
         if not d or d["serial"] == self.current_serial:
+            return
+        s = (store.load_state().get("speed") or {}).get(d["serial"])
+        g = (store.load_state().get("genuine") or {}).get(d["serial"])
+        if s and updater.diagnose(s)[0] == "anschluss" and not (g and not g["ok"]) and QMessageBox.question(
+                self, "Lag am Anschluss", updater.diagnose(s)[2] + "\n\nDen Stick trotzdem verwerfen?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         move.reject(d)
         name = f"{d['vendor']} {d['model']}".strip()
@@ -338,7 +408,7 @@ class MoveDialog(QDialog):
         self.log("Richte Ventoy auf dem neuen Stick ein …")
         self._run(lambda w: updater.fresh_ventoy(d["serial"], w.prog, w.message.emit, w.is_cancelled, d["path"]), then)
 
-    def move_to(self):
+    def move_to(self, _=False, reserve=False):
         d, src = self.selected(), self._source()
         if not d or not src or d["serial"] == src["serial"]:
             return
@@ -349,12 +419,18 @@ class MoveDialog(QDialog):
         try:
             sroot = stick.data_mount(src)
             droot = stick.data_mount(d) if d["is_ventoy"] else None
-            pl = move.plan(sroot, droot)
+            pl = move.plan(sroot, droot, reserve)
             move.check_fit(pl, d, droot)
         except (stick.StickError, updater.UpdateError, OSError) as e:
             QMessageBox.warning(self, "Umzug nicht möglich", str(e))
             return
-        speed = store.load_state().get("speed") or {}
+        state = store.load_state()
+        g = (state.get("genuine") or {}).get(d["serial"])
+        if g and not g["ok"]:
+            QMessageBox.warning(self, "Stick nicht verwendbar", "Dieser Stick hat den Echtheitstest nicht bestanden. "
+                                "Dateien würden darauf kaputtgehen.")
+            return
+        speed = state.get("speed") or {}
         new, old = speed.get(d["serial"]), speed.get(src["serial"])
         txt = (f"Von: {src['vendor']} {src['model']}, Serien-Nr. {src['serial']}\n"
                f"Nach: {d['vendor']} {d['model']}, Serien-Nr. {d['serial']}\n\n"
@@ -370,21 +446,27 @@ class MoveDialog(QDialog):
         if pl["replace"]:
             txt += (f"\n\nAuf dem neuen Stick werden {len(pl['replace'])} gleichnamige Datei(en) ERSETZT:\n• "
                     + "\n• ".join(pl["replace"][:10]) + ("\n• …" if len(pl["replace"]) > 10 else ""))
-        if not new:
+        if pl["drop"]:
+            txt += (f"\n\nVon der Reserve GELÖSCHT werden {len(pl['drop'])} veraltete Datei(en):\n• "
+                    + "\n• ".join(pl["drop"][:10]) + ("\n• …" if len(pl["drop"]) > 10 else ""))
+        if reserve:
+            pass
+        elif not new:
             txt += "\n\nHinweis: Der neue Stick ist noch nicht getestet."
         elif old and new["write"] < old["write"] * 1.15:
             txt += "\n\nHinweis: Der neue Stick schreibt nicht schneller als der aktuelle."
-        txt += ("\n\nDer alte Stick wird nur gelesen und bleibt unverändert."
+        txt += ("\n\nDer aktuelle Stick wird nur gelesen und bleibt unverändert."
                 + ("" if droot else "\nDer neue Stick muss zuerst mit Ventoy eingerichtet werden. Dabei wird alles "
-                                    "auf ihm gelöscht.") + "\n\nUmzug starten?")
-        if QMessageBox.question(self, "Auf neuen Stick umziehen?", txt) != QMessageBox.Yes:
+                                    "auf ihm gelöscht.") + ("\n\nAbgleich starten?" if reserve
+                                                                          else "\n\nUmzug starten?"))
+        if QMessageBox.question(self, "Reserve abgleichen?" if reserve else "Auf neuen Stick umziehen?", txt) != QMessageBox.Yes:
             return
         if droot:
-            self._copy(d["serial"])
+            self._copy(d["serial"], reserve)
         elif self._confirm_erase(d):
-            self._install(d, lambda _r: self._copy(d["serial"]))
+            self._install(d, lambda _r: self._copy(d["serial"], reserve))
 
-    def _copy(self, serial):
+    def _copy(self, serial, reserve=False):
         src_serial = self.current_serial
 
         def task(w):
@@ -394,13 +476,25 @@ class MoveDialog(QDialog):
             sroot, droot = stick.data_mount(s), stick.data_mount(d)
             if sroot == droot:
                 raise updater.UpdateError("Beide Sticks zeigen auf denselben Ordner. Umzug abgebrochen.")
-            pl = move.plan(sroot, droot)
+            pl = move.plan(sroot, droot, reserve)
             move.check_fit(pl, d, droot)
             self.move_bytes = pl["bytes"]
             return d, move.copy_all(sroot, droot, pl, w.step, w.is_cancelled), stick.ventoy_info(d)
         self.move_bytes = 0
-        self.log("Umzug läuft …")
-        self._run(task, self._copied)
+        self.log("Abgleich läuft …" if reserve else "Umzug läuft …")
+        self._run(task, self._synced if reserve else self._copied)
+
+    def _synced(self, res):
+        d, r, _vi = res
+        move.mark_reserve(d)
+        self.log("Reserve abgeglichen.")
+        self.reload(True)
+        msg = f"Kopiert und geprüft: {r['ok']} Datei(en), unverändert: {r['same']}."
+        if r["bad"]:
+            QMessageBox.warning(self, "Reserve nicht vollständig", msg + "\n\nAuf dem aktuellen Stick nicht in Ordnung:"
+                                "\n• " + "\n• ".join(r["bad"][:15]))
+        else:
+            QMessageBox.information(self, "Reserve abgeglichen", msg + "\n\nDer aktuelle Stick bleibt eingestellt.")
 
     def _copied(self, res):
         d, r, vi = res
