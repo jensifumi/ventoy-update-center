@@ -382,16 +382,37 @@ def check_fedora_json(p):
     return _result(p, v, name, best["link"], best["sha256"].lower(), size=size)
 
 
+def _newest_prerelease(c):
+    """Projekte, die nur Vorabversionen veröffentlichen ("prerelease": true). Dort gibt es kein "latest".
+    Gesucht ist das Release mit der höchsten Version im Tag, das eine passende Datei enthält."""
+    text, _ = http_get(f"https://api.github.com/repos/{c['repo']}/releases?per_page=100")
+    best = None
+    for rel in json.loads(text):
+        m = re.match(c["tag_regex"], rel.get("tag_name") or "")
+        if (not m or rel.get("draft")
+                or not any(re.match(c["asset_regex"], a["name"]) for a in rel.get("assets", []))):
+            continue
+        if best is None or version_key(m.group("v")) > version_key(best[0]):
+            best = (m.group("v"), rel)
+    if not best:
+        raise CheckError(tr("Kein passendes ISO im neuesten offiziellen Release."))
+    return best
+
+
 def check_github_release(p):
     c = p["check"]
-    text, _ = http_get(f"https://api.github.com/repos/{c['repo']}/releases/latest")
-    rel = json.loads(text)
+    tag_version = None
+    if c.get("prerelease"):
+        tag_version, rel = _newest_prerelease(c)
+    else:
+        text, _ = http_get(f"https://api.github.com/repos/{c['repo']}/releases/latest")
+        rel = json.loads(text)
     rx = re.compile(c["asset_regex"])
     cands = []
     for a in rel.get("assets", []):
         m = rx.match(a["name"])
         if m:
-            cands.append((m.groupdict().get("variant") or "", m.group("v"), a))
+            cands.append((m.groupdict().get("variant") or "", tag_version or m.group("v"), a))
     if not cands:
         raise CheckError(tr("Kein passendes ISO im neuesten offiziellen Release."))
     # Bei mehreren Varianten (z.B. Ubuntu-Basis) die alphabetisch letzte = neueste Basis
@@ -403,7 +424,10 @@ def check_github_release(p):
             t, _ = http_get(a["browser_download_url"])
             sums.update(parse_sums(t))
     sums.update({k: v2 for k, v2 in parse_sums(rel.get("body") or "").items() if k not in sums})
-    return _result(p, v, asset["name"], asset["browser_download_url"], sums.get(asset["name"]),
+    # Ohne Prüfsummendatei: GitHub nennt zu jeder Datei selbst einen SHA256-Wert
+    d = str(asset.get("digest") or "")
+    digest = d[7:].lower() if d.startswith("sha256:") and HEX64.match(d[7:]) else None
+    return _result(p, v, asset["name"], asset["browser_download_url"], sums.get(asset["name"]) or digest,
                    size=asset.get("size"))
 
 

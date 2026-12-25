@@ -4225,6 +4225,24 @@ TEXTS = {
         "未下载",
         "未ダウンロード",
     ),
+    "LiberNT (freies Windows-kompatibles System, Testversion)": (
+        "LiberNT (free Windows-compatible system, test version)",
+        "LiberNT (système libre compatible Windows, version de test)",
+        "LiberNT（兼容 Windows 的自由系统，测试版）",
+        "LiberNT（Windows互換のフリーOS、テスト版）",
+    ),
+    "LiberNT ist eine frühe Testversion und kann abstürzen oder Daten beschädigen. Nur in einer virtuellen Maschine oder auf einem Rechner ohne wichtige Daten verwenden. Ob die ISO über Ventoy startet, ist ungetestet: Beim Vorgänger ReactOS ist ein Fehler mit Ventoy gemeldet. Zum Ausprobieren eignet sich der Starttest mit der einzelnen ISO.": (
+        "LiberNT is an early test version and may crash or damage data. Use it only in a virtual machine or on a computer without important data. Whether the ISO starts via Ventoy is untested: a problem with Ventoy has been reported for its predecessor ReactOS. To try it out, use the boot test with the single ISO.",
+        "LiberNT est une version de test précoce, elle peut planter ou endommager des données. À utiliser uniquement dans une machine virtuelle ou sur un ordinateur sans données importantes. Le démarrage de l'ISO via Ventoy n'est pas testé : un problème avec Ventoy a été signalé pour son prédécesseur ReactOS. Pour l'essayer, utilisez le test de démarrage avec l'ISO seule.",
+        "LiberNT 是早期测试版，可能崩溃或损坏数据。请仅在虚拟机或没有重要数据的电脑上使用。此 ISO 能否通过 Ventoy 启动尚未测试：其前身 ReactOS 已有与 Ventoy 相关的问题报告。如需试用，请对单个 ISO 进行启动测试。",
+        "LiberNTは初期のテスト版で、クラッシュしたりデータを破損したりする可能性があります。仮想マシンか、重要なデータのないパソコンでのみ使用してください。このISOがVentoyで起動するかは未テストです。前身のReactOSではVentoyでの不具合が報告されています。試す場合は、ISO単体での起動テストを使ってください。",
+    ),
+    "Start über Ventoy ungetestet. Beim Vorgänger ReactOS ist ein Fehler gemeldet (jira.reactos.org/browse/CORE-17928). Secure Boot [zu bestätigen].": (
+        "Starting via Ventoy is untested. A problem has been reported for its predecessor ReactOS (jira.reactos.org/browse/CORE-17928). Secure Boot [to be confirmed].",
+        "Démarrage via Ventoy non testé. Un problème a été signalé pour son prédécesseur ReactOS (jira.reactos.org/browse/CORE-17928). Secure Boot [à confirmer].",
+        "通过 Ventoy 启动未经测试。其前身 ReactOS 已有问题报告（jira.reactos.org/browse/CORE-17928）。安全启动［待确认］。",
+        "Ventoyでの起動は未テストです。前身のReactOSで不具合が報告されています（jira.reactos.org/browse/CORE-17928）。セキュアブート［未確認］。",
+    ),
     "Lenovo Diagnostics (nur Lenovo-Geräte)": (
         "Lenovo Diagnostics (Lenovo devices only)",
         "Lenovo Diagnostics (appareils Lenovo uniquement)",

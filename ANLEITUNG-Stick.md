@@ -15,7 +15,7 @@ Stand: 24.11.2026. Diese Anleitung beschreibt den Stick. Das Programm zur Pflege
 Ordner auf Partition 1:
 
 ```
-/ISO/Windows/   Windows 11
+/ISO/Windows/   Windows 11, LiberNT (falls ausgewählt)
 /ISO/Linux/     Linux Mint Cinnamon, CachyOS, Debian, Ubuntu, Kali, Fedora
 /ISO/Server/    Proxmox VE, Proxmox Backup Server
 /ISO/Netzwerk/  OPNsense
@@ -81,6 +81,7 @@ Wichtig:
 | MemTest86 | Diagnose | automatisch (Seitenauswertung) | **keine offizielle Prüfsumme** | [zu bestätigen] | nur UEFI, liegt als .img vor; Start über Ventoy [zu bestätigen] |
 | Memtest86+ | Diagnose | automatisch | SHA256 (sha256sum.txt), .zip wird entpackt | teilweise | ab v9.00 signiert, aber nicht von Microsoft |
 | Lenovo Diagnostics (auswählbar) | Diagnose | manuell | **keine offizielle SHA256-Prüfsumme gefunden** | [zu bestätigen] | Nur für Lenovo-Geräte. Start über Ventoy nicht gesichert: 4.53 und 4.57 [starteten nicht](https://github.com/ventoy/Ventoy/issues/2891), 5.4.1 ungetestet. Ausweg: ISO-Inhalt auf einen eigenen FAT32-Stick entpacken (nur UEFI) |
+| LiberNT (auswählbar) | Windows | automatisch (GitHub, nur Vorabversionen) | SHA256 von GitHub, .zip wird entpackt | [zu bestätigen] | Frühe Testversion, nur für virtuelle Maschinen oder Rechner ohne wichtige Daten. Start über Ventoy ungetestet, beim Vorgänger ReactOS ist ein [Fehler gemeldet](https://jira.reactos.org/browse/CORE-17928) |
 
 Die mit [zu bestätigen] markierten Punkte ließen sich in den offiziellen Quellen nicht eindeutig belegen. Am sichersten klärst du sie durch einen Teststart auf einem Rechner mit Secure Boot.
 

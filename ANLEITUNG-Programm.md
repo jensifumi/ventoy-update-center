@@ -77,7 +77,7 @@ Menü **Stick → Vorhandenen Ventoy-Stick zuordnen**: falls der Stick schon mit
 
 ## 3a. Programme auswählen und eigene Projekte
 
-**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf (57 ab Werk, mit Suchfeld).
+**Programme auswählen** (Knopf über der Tabelle) klappt eine Liste mit allen Programmen auf (58 ab Werk, mit Suchfeld).
 
 - **Haken setzen**: Das Programm kommt auf den Stick.
 - **Haken entfernen**: Das Programm wird vom Stick gelöscht. Dazu muss der Stick angeschlossen sein.
@@ -200,7 +200,7 @@ Wichtige Felder:
 - `check.type`, einer von:
   - `sums_file`: eine Prüfsummenliste mit allen Versionen. Felder `sums_url`, `file_regex`, `download_url` (Platzhalter `{file}`, `{v}`).
   - `dir_then_sums`: Verzeichnisliste mit Versionsordnern, darin die Prüfsummen. Felder `index_url`, `dir_regex`, `sums_url` und `download_url` (Platzhalter `{dir}`), `file_regex`, optional `single_file`, wenn die Prüfsummendatei nur den Hash enthält.
-  - `github_release`: Felder `repo`, `asset_regex`, `checksum_asset_regex`.
+  - `github_release`: Felder `repo`, `asset_regex`, `checksum_asset_regex`. Gibt es nur Vorabversionen: zusätzlich `prerelease: true` und `tag_regex` (Version aus dem Tag).
   - `page_regex`: Version (und optional SHA256 über `sha256_regex` mit Gruppe `h`) aus einer offiziellen Webseite. Anfälliger, weil sich Seiten ändern.
   - `auto_link`: Felder `url` und `file_regex`. Das trägt „Eigenes Projekt hinzufügen“ ein.
   - `manual`: nur Hinweis und Link.

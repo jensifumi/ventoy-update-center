@@ -30,7 +30,7 @@ A program for Linux that sets up a Ventoy multiboot USB stick and keeps Ventoy a
 
 ## What it does
 
-- Offers 57 preset programs (Linux distributions, rescue, diagnostic and server systems) and checks them for new versions, always at the official sources. Windows 11 and Lenovo Diagnostics are added by hand.
+- Offers 58 preset programs (Linux distributions, rescue, diagnostic and server systems) and checks them for new versions, always at the official sources. Windows 11 and Lenovo Diagnostics are added by hand.
 - Compares downloads with the official checksum where one is published, and checks every file again after copying it to the stick.
 - Updates Ventoy itself without deleting the ISO files.
 - Measures the speed of the stick and shows whether the stick or the USB port is the bottleneck.

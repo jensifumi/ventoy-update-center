@@ -1026,6 +1026,29 @@
         "native": "unbekannt",
         "note": "Start über Ventoy nicht gesichert: 4.53 und 4.57 starteten nicht (github.com/ventoy/Ventoy/issues/2891), 5.4.1 ist ungetestet. Ausweg dort: ISO-Inhalt auf einen eigenen FAT32-Stick entpacken (nur UEFI)."
       }
+    },
+    {
+      "id": "libernt",
+      "name": "LiberNT (freies Windows-kompatibles System, Testversion)",
+      "folder": "Windows",
+      "optional": true,
+      "homepage": "https://github.com/LiberNT/LiberNT",
+      "filename_regex": "^LiberNT-(?P<v>[0-9.]+-[0-9]+-[0-9]+)-amd64\\.iso$",
+      "warning": "LiberNT ist eine frühe Testversion und kann abstürzen oder Daten beschädigen. Nur in einer virtuellen Maschine oder auf einem Rechner ohne wichtige Daten verwenden. Ob die ISO über Ventoy startet, ist ungetestet: Beim Vorgänger ReactOS ist ein Fehler mit Ventoy gemeldet. Zum Ausprobieren eignet sich der Starttest mit der einzelnen ISO.",
+      "check": {
+        "type": "github_release",
+        "repo": "LiberNT/LiberNT",
+        "prerelease": true,
+        "tag_regex": "^nt(?P<v>[0-9.]+-[0-9]+-[0-9]+)-g[0-9a-f]+$",
+        "asset_regex": "^bootcd-iso-clang-amd64-(?P<variant>Debug|Release)-.+\\.zip$",
+        "archive": "zip",
+        "member_regex": "\\.iso$",
+        "target_name": "LiberNT-{v}-amd64.iso"
+      },
+      "secure_boot": {
+        "native": "unbekannt",
+        "note": "Start über Ventoy ungetestet. Beim Vorgänger ReactOS ist ein Fehler gemeldet (jira.reactos.org/browse/CORE-17928). Secure Boot [zu bestätigen]."
+      }
     }
   ]
 }
